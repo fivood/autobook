@@ -265,12 +265,18 @@
     opacity: 0.96;
   }
   .progress-track {
-    height: 0.45rem;
-    background: rgba(127, 127, 127, 0.55);
+    /* Drawn in the title strip's own colours, like the header's progress bar.
+       Not the accent: on sage-green it is the strip's colour exactly. The
+       border keeps the bar off the page, which there is the fill's colour. */
+    box-sizing: border-box;
+    height: 0.7rem;
+    border: solid var(--menu-background);
+    border-width: 0 0.375rem 0.3rem;
+    background: color-mix(in srgb, var(--menu-foreground) 22%, var(--menu-background));
   }
   .progress-fill {
     height: 100%;
-    background: linear-gradient(180deg, rgba(95, 126, 123, 0.95), rgba(58, 90, 88, 0.95));
+    background: var(--menu-foreground);
     transition: width 0.25s ease;
   }
 </style>
