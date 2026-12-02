@@ -115,10 +115,10 @@
         <div class="flex shrink-0 items-center gap-2">
           {#if st?.checking}
             <Fa icon={faSpinner} spin class="opacity-60" />
-            <span class="text-xs opacity-60">{$t('models.checking')}</span>
+            <span class="text-xs text-muted">{$t('models.checking')}</span>
           {:else if st?.progress}
             <Fa icon={faDownload} class="opacity-70" />
-            <span class="text-xs tabular-nums opacity-80">
+            <span class="text-xs tabular-nums text-muted">
               {st.progress.message || fmtBytes(st.progress.loaded)}
             </span>
           {:else}

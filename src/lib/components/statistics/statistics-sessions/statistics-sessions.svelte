@@ -78,7 +78,7 @@
   }
 </script>
 
-<div class="my-4 opacity-80">
+<div class="my-4 text-muted">
   {$t('stats.sessions.header', { range: statisticsDateRangeLabel })}
 </div>
 
@@ -92,61 +92,61 @@
 -->
 {#if summary && (summary.totalSeconds || summary.totalChars)}
   <section class="my-4">
-    <h3 class="mb-2 text-sm opacity-70">{$t('stats.sessions.recordTotals')}</h3>
+    <h3 class="mb-2 text-sm text-muted">{$t('stats.sessions.recordTotals')}</h3>
     <div class="grid grid-cols-3 gap-3">
       <div class="rounded border border-current/30 p-3">
-        <div class="text-xs opacity-70">{$t('stats.main.totalTime')}</div>
-        <div class="text-xl font-medium tabular-nums">{formatDuration(summary.totalSeconds)}</div>
+        <div class="text-xs text-muted">{$t('stats.main.totalTime')}</div>
+        <div class="text-heading font-semibold tabular-nums">{formatDuration(summary.totalSeconds)}</div>
       </div>
       <div class="rounded border border-current/30 p-3">
-        <div class="text-xs opacity-70">{$t('stats.main.totalChars')}</div>
-        <div class="text-xl font-medium tabular-nums">
+        <div class="text-xs text-muted">{$t('stats.main.totalChars')}</div>
+        <div class="text-heading font-semibold tabular-nums">
           {summary.totalChars.toLocaleString()}
         </div>
       </div>
       <div class="rounded border border-current/30 p-3">
-        <div class="text-xs opacity-70">{$t('stats.main.readDays')}</div>
-        <div class="text-xl font-medium tabular-nums">{summary.activeDays}</div>
+        <div class="text-xs text-muted">{$t('stats.main.readDays')}</div>
+        <div class="text-heading font-semibold tabular-nums">{summary.activeDays}</div>
       </div>
     </div>
   </section>
 {/if}
 
 {#if summary?.sessionStats}
-  <h3 class="mb-2 mt-6 text-sm opacity-70">{$t('stats.sessions.sessionTotals')}</h3>
+  <h3 class="mb-2 mt-6 text-sm text-muted">{$t('stats.sessions.sessionTotals')}</h3>
   <div class="grid grid-cols-2 md:grid-cols-5 gap-3 my-4">
     <div class="rounded border border-current/30 p-3">
-      <div class="text-xs opacity-70">{$t('stats.sessions.count')}</div>
-      <div class="text-xl font-medium tabular-nums">{summary.sessionStats.count}</div>
+      <div class="text-xs text-muted">{$t('stats.sessions.count')}</div>
+      <div class="text-heading font-semibold tabular-nums">{summary.sessionStats.count}</div>
     </div>
     <div class="rounded border border-current/30 p-3">
-      <div class="text-xs opacity-70">{$t('stats.sessions.totalTime')}</div>
-      <div class="text-xl font-medium tabular-nums">
+      <div class="text-xs text-muted">{$t('stats.sessions.totalTime')}</div>
+      <div class="text-heading font-semibold tabular-nums">
         {formatDuration(summary.sessionStats.totalSeconds)}
       </div>
     </div>
     <div class="rounded border border-current/30 p-3">
-      <div class="text-xs opacity-70">{$t('stats.sessions.median')}</div>
-      <div class="text-xl font-medium tabular-nums">
+      <div class="text-xs text-muted">{$t('stats.sessions.median')}</div>
+      <div class="text-heading font-semibold tabular-nums">
         {formatDuration(summary.sessionStats.medianSeconds)}
       </div>
     </div>
     <div class="rounded border border-current/30 p-3">
-      <div class="text-xs opacity-70">{$t('stats.sessions.p95')}</div>
-      <div class="text-xl font-medium tabular-nums">
+      <div class="text-xs text-muted">{$t('stats.sessions.p95')}</div>
+      <div class="text-heading font-semibold tabular-nums">
         {formatDuration(summary.sessionStats.p95Seconds)}
       </div>
     </div>
     <div class="rounded border border-current/30 p-3">
-      <div class="text-xs opacity-70">{$t('stats.sessions.longest')}</div>
-      <div class="text-xl font-medium tabular-nums">
+      <div class="text-xs text-muted">{$t('stats.sessions.longest')}</div>
+      <div class="text-heading font-semibold tabular-nums">
         {formatDuration(summary.sessionStats.longestSeconds)}
       </div>
     </div>
   </div>
 {:else}
-  <h3 class="mb-2 mt-6 text-sm opacity-70">{$t('stats.sessions.sessionTotals')}</h3>
-  <div class="opacity-60 text-sm pb-6">
+  <h3 class="mb-2 mt-6 text-sm text-muted">{$t('stats.sessions.sessionTotals')}</h3>
+  <div class="text-muted text-sm pb-6">
     {$t('stats.sessions.emptyPeriod')}
   </div>
 {/if}
@@ -154,8 +154,8 @@
 {#if inRangeSessions.length}
   <section class="my-6">
     <div class="flex items-baseline justify-between mb-2">
-      <h3 class="text-lg">{$t('stats.sessions.list')}</h3>
-      <span class="text-[11px] opacity-60">
+      <h3 class="text-heading font-semibold">{$t('stats.sessions.list')}</h3>
+      <span class="text-caption text-muted">
         {$t('stats.sessions.listTotal', {
           total: inRangeSessions.length,
           shown:
@@ -168,7 +168,7 @@
     <div class="overflow-x-auto">
       <table class="w-full text-sm tabular-nums border-collapse">
         <thead>
-          <tr class="text-left opacity-60 text-xs border-b border-current/25">
+          <tr class="text-left text-muted text-xs border-b border-current/25">
             <th class="py-1.5 pr-3">{$t('stats.sessions.colStart')}</th>
             <th class="py-1.5 pr-3">{$t('stats.sessions.colWeek')}</th>
             <th class="py-1.5 pr-3">{$t('stats.sessions.colDur')}</th>
@@ -180,7 +180,7 @@
           {#each inRangeSessions.slice(0, visible) as s (s.id)}
             <tr class="border-b border-current/15 hover:bg-current/5">
               <td class="py-1 pr-3 whitespace-nowrap">{formatDateTime(s.startTs)}</td>
-              <td class="py-1 pr-3 opacity-70">{weekdayLabel(s.startTs)}</td>
+              <td class="py-1 pr-3 text-muted">{weekdayLabel(s.startTs)}</td>
               <td class="py-1 pr-3">{formatDuration(s.durationSec)}</td>
               <td class="py-1 pr-3 text-right">{s.charsRead || ''}</td>
               <td class="py-1 pl-3 truncate max-w-[24rem]" title={s.title}>{s.title}</td>
@@ -192,7 +192,7 @@
     {#if inRangeSessions.length > visible}
       <div class="flex justify-center mt-3">
         <button
-          class="text-sm px-4 py-1.5 rounded border border-current/40 hover:bg-current/10"
+          class="settings-btn"
           on:click={() => (visible = Math.min(inRangeSessions.length, visible + PAGE_SIZE))}
         >
           {$t('stats.sessions.more', {

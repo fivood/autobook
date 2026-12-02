@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { buttonClasses } from '$lib/css-classes';
   import { createEventDispatcher, tick } from 'svelte';
   import { t } from '$lib/i18n';
   import type { BooksDbHighlight } from '$lib/data/database/books-db/versions/books-db';
@@ -42,8 +43,8 @@
     class="flex max-h-[80vh] w-full max-w-lg flex-col rounded-lg p-4 shadow-xl"
     style="background:var(--background-color,#fff);color:var(--font-color,#333);"
   >
-    <h3 class="mb-2 text-lg font-medium">{$t('notebook.linkPicker.title')}</h3>
-    <p class="mb-3 line-clamp-2 rounded bg-current/5 px-3 py-2 text-xs italic opacity-70">
+    <h3 class="mb-2 text-heading font-semibold">{$t('notebook.linkPicker.title')}</h3>
+    <p class="mb-3 line-clamp-2 rounded bg-current/5 px-3 py-2 text-xs italic text-muted">
       {$t('notebook.linkPicker.source', { text: preview(source).slice(0, 100) })}
     </p>
     <input
@@ -51,7 +52,7 @@
       bind:value={query}
       bind:this={inputEl}
       placeholder={$t('notebook.linkPicker.search')}
-      class="mb-2 w-full rounded border border-current/20 bg-transparent px-3 py-1.5 text-sm outline-none focus:border-current/40"
+      class="settings-input mb-2 w-full"
       on:keydown={(ev) => {
         if (ev.key === 'Escape') dispatch('cancel');
         else if (ev.key === 'Enter' && filtered[0]) dispatch('pick', filtered[0].id);
@@ -75,7 +76,7 @@
     <div class="mt-3 flex justify-end">
       <button
         type="button"
-        class="rounded px-4 py-1.5 text-sm opacity-70 hover:opacity-100"
+        class={buttonClasses}
         on:click={() => dispatch('cancel')}
       >{$t('dialog.cancel')}</button>
     </div>

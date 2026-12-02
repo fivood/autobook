@@ -108,7 +108,7 @@
   }
 </script>
 
-<div class="my-4 opacity-80">
+<div class="my-4 text-muted">
   {$t('stats.books.header', { range: statisticsDateRangeLabel, n: rows.length })}
 </div>
 
@@ -122,12 +122,12 @@
 {/if}
 
 {#if rows.length === 0}
-  <div class="opacity-60 text-sm py-6">{$t('stats.empty.period')}</div>
+  <div class="text-muted text-sm py-6">{$t('stats.empty.period')}</div>
 {:else}
   <div class="overflow-x-auto">
     <table class="w-full text-sm border-collapse">
       <thead>
-        <tr class="text-left opacity-60 text-xs border-b border-current/25">
+        <tr class="text-left text-muted text-xs border-b border-current/25">
           <th class="py-1.5 pr-3 w-12"></th>
           <th
             class="py-1.5 pr-3 cursor-pointer select-none hover:opacity-100"
@@ -191,22 +191,22 @@
               <div class="truncate max-w-[22rem]" title={row.title}>
                 {row.title}
                 {#if row.completed > 0}
-                  <span class="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-green-600/25 text-green-700 dark:text-green-300">{$t('stats.books.doneTag')}</span>
+                  <span class="ml-1 text-caption px-1.5 py-0.5 rounded bg-current/10">{$t('stats.books.doneTag')}</span>
                 {/if}
               </div>
               {#if row.tags && row.tags.length}
-                <div class="text-[10px] opacity-50 mt-0.5 truncate max-w-[22rem]">
+                <div class="text-caption text-muted mt-0.5 truncate max-w-[22rem]">
                   {row.tags.join(' · ')}
                 </div>
               {/if}
             </td>
-            <td class="py-1.5 pr-3 text-xs opacity-80">
+            <td class="py-1.5 pr-3 text-xs text-muted">
               {#if row.author || row.publisher}
                 <div class="truncate max-w-[10rem]" title={[row.author, row.translator ? `${tImmediate('stats.books.translatorPrefix')} ${row.translator}` : '', row.publisher].filter(Boolean).join(' · ')}>
                   {row.author ?? ''}
                 </div>
                 {#if row.publisher || row.publishedYear}
-                  <div class="text-[10px] opacity-60 truncate max-w-[10rem]">
+                  <div class="text-caption text-muted truncate max-w-[10rem]">
                     {[row.publisher, row.publishedYear].filter(Boolean).join(' · ')}
                   </div>
                 {/if}
@@ -226,13 +226,13 @@
                       style="width:{Math.round(row.progress * 100)}%;background:var(--accent-color, #5f7e7b)"
                     ></div>
                   </div>
-                  <span class="tabular-nums text-[11px] w-8 text-right">{Math.round(row.progress * 100)}%</span>
+                  <span class="tabular-nums text-caption w-8 text-right">{Math.round(row.progress * 100)}%</span>
                 </div>
               {:else}
                 <span class="opacity-40 text-xs">—</span>
               {/if}
             </td>
-            <td class="py-1.5 pl-3 text-xs opacity-70 whitespace-nowrap">
+            <td class="py-1.5 pl-3 text-xs text-muted whitespace-nowrap">
               {row.lastDateKey ?? '—'}
             </td>
           </tr>

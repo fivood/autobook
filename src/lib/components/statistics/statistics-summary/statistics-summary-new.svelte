@@ -180,7 +180,7 @@
   </div>
 
   {#if summary.rows.length === 0}
-    <div class="opacity-60 text-sm py-6">{$t('stats.empty.period')}</div>
+    <div class="text-muted text-sm py-6">{$t('stats.empty.period')}</div>
   {:else}
     <div class="rounded border border-current/25 overflow-hidden">
       <div
@@ -244,12 +244,12 @@
                 editing && editing.dateKey === row.dateKey && editing.title === tc.title}
               <div
                 class="grid gap-2 py-1.5 text-xs items-center"
-                style="grid-template-columns: 1fr 5rem 5rem 5rem 4rem;"
+                style="grid-template-columns: 1fr 5rem 5rem 5rem minmax(4rem, auto);"
               >
                 <div class="min-w-0">
                   <div class="truncate" title={tc.title}>{tc.title}</div>
                   {#if playbackSplit(tc)}
-                    <div class="truncate text-[10px] opacity-55">{playbackSplit(tc)}</div>
+                    <div class="truncate text-caption text-muted">{playbackSplit(tc)}</div>
                   {/if}
                 </div>
                 {#if isEditing}
@@ -257,7 +257,7 @@
                     type="number"
                     min="0"
                     step="1"
-                    class="px-1 py-0.5 rounded border border-current/40 bg-transparent tabular-nums w-full"
+                    class="settings-input w-full tabular-nums"
                     bind:value={editMinutes}
                     placeholder={tImmediate('stats.summary.minutesPh')}
                   />
@@ -265,25 +265,25 @@
                     type="number"
                     min="0"
                     step="1"
-                    class="px-1 py-0.5 rounded border border-current/40 bg-transparent tabular-nums w-full"
+                    class="settings-input w-full tabular-nums"
                     bind:value={editChars}
                     placeholder={tImmediate('stats.summary.charsPh')}
                   />
-                  <label class="flex items-center gap-1 text-[10px] opacity-80" title={tImmediate('stats.summary.resetExtremeHint')}>
+                  <label class="flex items-center gap-1 text-caption" title={tImmediate('stats.summary.resetExtremeHint')}>
                     <input type="checkbox" bind:checked={editResetMinMax} />
                     {$t('stats.summary.resetExtreme')}
                   </label>
                   <div class="flex gap-1 justify-end">
                     <button
                       type="button"
-                      class="px-2 py-0.5 rounded border border-current/40 text-[10px] hover:bg-current/10"
+                      class="btn-text whitespace-nowrap"
                       on:click={saveEdit}
                     >
                       {$t('stats.summary.save')}
                     </button>
                     <button
                       type="button"
-                      class="px-2 py-0.5 rounded border border-current/40 text-[10px] hover:bg-current/10"
+                      class="btn-text whitespace-nowrap"
                       on:click={cancelEdit}
                     >
                       {$t('stats.summary.cancel')}
@@ -301,17 +301,17 @@
                       {formatChars(tc.charactersRead)}
                     {/if}
                   </div>
-                  <div class="text-right tabular-nums opacity-70">
+                  <div class="text-right tabular-nums text-muted">
                     {#if tc.raw.sectionsTotal}
                       —
                     {:else}
                       {tc.lastReadingSpeed ? formatChars(tc.lastReadingSpeed) : '—'}
                     {/if}
                   </div>
-                  <div class="flex gap-2 justify-end">
+                  <div class="flex gap-1 justify-end">
                     <button
                       type="button"
-                      class="opacity-50 hover:opacity-100"
+                      class="btn-icon btn-icon-sm opacity-50 hover:opacity-100"
                       title={$t('stats.summary.editRow')}
                       on:click={() => startEdit(row.dateKey, tc)}
                     >
@@ -319,7 +319,7 @@
                     </button>
                     <button
                       type="button"
-                      class="opacity-50 hover:opacity-100 hover-danger"
+                      class="btn-icon btn-icon-sm opacity-50 hover:opacity-100 hover-danger"
                       title={$t('stats.summary.deleteRow')}
                       on:click={() => requestDelete(row.dateKey, tc.title)}
                     >

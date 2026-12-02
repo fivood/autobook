@@ -117,7 +117,7 @@
       </button>
     {:else}
       {#each availableLangs as l (l.code)}
-        <button class="item menu-item lang" on:click={() => reocr(l.code)}>
+        <button class="item menu-item" on:click={() => reocr(l.code)}>
           {$t(l.labelKey)}
         </button>
       {/each}
@@ -144,11 +144,8 @@
   }
   .item .meta {
     margin-left: auto;
-    font-size: 0.8125rem;
-    opacity: 0.55;
-  }
-  .item.lang {
-    font-size: 0.9375rem;
+    font-size: var(--fs-secondary);
+    opacity: 0.7;
   }
   .toast {
     position: fixed;
@@ -161,6 +158,6 @@
     color: var(--menu-foreground, #fff);
     border-radius: 0.4rem;
     box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3);
-    font-size: 0.8rem;
+    font-size: var(--fs-secondary);
   }
 </style>

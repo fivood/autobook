@@ -1,7 +1,7 @@
 <script lang="ts">
   import DialogTemplate from '$lib/components/dialog-template.svelte';
   import Ripple from '$lib/components/ripple.svelte';
-  import { buttonClasses } from '$lib/css-classes';
+  import { buttonClasses, primaryButtonClasses } from '$lib/css-classes';
   import { t } from '$lib/i18n';
   import { createEventDispatcher, onMount } from 'svelte';
   import type { UpdateInfo, ProgressEvent } from '$lib/functions/updater/check-for-update';
@@ -113,12 +113,12 @@
   <svelte:fragment slot="header">{$t('update.header', { version: update.version })}</svelte:fragment>
   <svelte:fragment slot="content">
     <div class="space-y-3 max-w-lg">
-      <p class="text-sm opacity-80">
+      <p class="text-sm text-muted">
         {$t('update.currentToNew', { current: update.currentVersion, target: update.version })}
       </p>
 
       {#if aggregated.length > 1}
-        <div class="border-t pt-2">
+        <div class="border-t border-current/20 pt-2">
           <p class="font-medium mb-1">{$t('update.changelog.multi', { count: aggregated.length })}</p>
           <div class="max-h-56 overflow-y-auto space-y-3">
             {#each aggregated as entry (entry.version)}
@@ -130,14 +130,14 @@
           </div>
         </div>
       {:else if update.notes}
-        <div class="border-t pt-2">
+        <div class="border-t border-current/20 pt-2">
           <p class="font-medium mb-1">{$t('update.changelog.single')}</p>
           <div class="release-notes font-sans text-sm opacity-90 max-h-56 overflow-y-auto">{@html renderMd(update.notes)}</div>
         </div>
       {/if}
 
       {#if phase === 'downloading'}
-        <div class="border-t pt-2">
+        <div class="border-t border-current/20 pt-2">
           <div class="flex justify-between text-sm mb-1">
             <span>{$t('update.downloading')}</span>
             <span>{downloadedMB} / {totalMB} MB ({percent}%)</span>
@@ -150,11 +150,11 @@
           </div>
         </div>
       {:else if phase === 'installing'}
-        <p class="border-t pt-2 text-sm">{$t('update.installing')}</p>
+        <p class="border-t border-current/20 pt-2 text-sm">{$t('update.installing')}</p>
       {:else if phase === 'done'}
-        <p class="border-t pt-2 text-sm">{$t('update.done')}</p>
+        <p class="border-t border-current/20 pt-2 text-sm">{$t('update.done')}</p>
       {:else if phase === 'error'}
-        <div class="border-t pt-2 text-sm text-danger">
+        <div class="border-t border-current/20 pt-2 text-sm text-danger">
           <p class="font-medium">{$t('update.failed')}</p>
           <div class="font-sans whitespace-pre-wrap mt-1">{errorMessage}</div>
         </div>
@@ -171,7 +171,7 @@
       <Ripple />
     </button>
     {#if phase === 'idle' || phase === 'error'}
-      <button class={buttonClasses} on:click={startUpdate}>
+      <button class={primaryButtonClasses} on:click={startUpdate}>
         {phase === 'error' ? $t('update.retry') : $t('update.installNow')}
         <Ripple />
       </button>
@@ -201,7 +201,7 @@
     margin: 0.25em 0;
   }
   .release-notes :global(code) {
-    background: rgba(127, 127, 127, 0.15);
+    background: color-mix(in srgb, currentColor 10%, transparent);
     padding: 0.1em 0.3em;
     border-radius: 3px;
     font-size: 0.9em;

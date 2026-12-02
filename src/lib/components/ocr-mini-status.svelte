@@ -63,9 +63,9 @@
     border-radius: 999px;
     background: var(--menu-background);
     color: var(--menu-foreground);
-    border: 1px solid rgba(255, 255, 255, 0.2);
+    border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
     box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3);
-    font-size: 0.78rem;
+    font-size: var(--fs-secondary);
     cursor: pointer;
   }
   .label {
@@ -79,17 +79,17 @@
     opacity: 0.85;
   }
   .pct.done {
-    background: rgba(255, 255, 255, 0.18);
+    background: color-mix(in srgb, currentColor 18%, transparent);
     border-radius: 0.3rem;
     padding: 0 0.45rem;
   }
   .x {
     margin-left: 0.2rem;
     padding: 0 0.4rem;
-    border: 1px solid rgba(255, 255, 255, 0.25);
+    border: 1px solid color-mix(in srgb, currentColor 28%, transparent);
     border-radius: 0.3rem;
     background: transparent;
     color: inherit;
-    font-size: 0.78rem;
+    font-size: var(--fs-secondary);
   }
 </style>

@@ -9,7 +9,6 @@
 
   export let options: ToggleOption<any>[];
   export let selectedOptionId: any;
-  export let invertColors = false;
   /**
    * Dimming unselected options is the usual "off" affordance, but it is wrong
    * for swatches: the theme picker's whole job is to show each theme's real
@@ -48,7 +47,6 @@
         class="toggle-btn m-1 rounded-md border px-3 transition-colors"
         class:selected={option.id === selectedOptionId}
         class:no-dim={!dimUnselected}
-        class:invert-mode={invertColors}
         class:border-4={option.thickBorders && option.id === selectedOptionId}
         style={btnStyle(option.id === selectedOptionId, option.style)}
         on:click={() => (selectedOptionId = option.id)}
@@ -83,7 +81,7 @@
 </div>
 
 <style>
-  /* Default mode (invertColors=false):
+  /* Default mode:
      - selected = solid accent (inline style sets bg/color), bold
      - unselected = transparent box, secondary text, dim border, no white fill
        so dark theme doesn't make the "off" option look brighter than "on".
@@ -126,17 +124,5 @@
   }
   .toggle-btn.no-dim:not(.selected):hover {
     border-color: color-mix(in srgb, currentColor 55%, transparent);
-  }
-
-  /* Inverted mode: caller wants the "selected" pill to be the bright white one
-     and the unselected ones to share the menu accent. Kept for the statistics
-     "keep which side" picker. */
-  .toggle-btn.invert-mode.selected {
-    background: #ffffff;
-    color: #000000;
-    border-color: #ffffff;
-  }
-  .toggle-btn.invert-mode:not(.selected) {
-    opacity: 0.55;
   }
 </style>

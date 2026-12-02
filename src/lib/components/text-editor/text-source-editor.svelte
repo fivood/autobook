@@ -173,30 +173,30 @@
       <div class="menu-toolbar p-0">
         <button
           type="button"
-          class="menu-choice"
-          class:menu-choice-active={viewMode === 'edit'}
+          class="settings-btn"
+          class:bg-soft-active={viewMode === 'edit'}
           aria-pressed={viewMode === 'edit'}
           on:click={() => switchView('edit')}
         >{$t('textEditor.edit')}</button>
         <button
           type="button"
-          class="menu-choice hidden sm:block"
-          class:menu-choice-active={viewMode === 'split'}
+          class="settings-btn max-sm:!hidden"
+          class:bg-soft-active={viewMode === 'split'}
           aria-pressed={viewMode === 'split'}
           on:click={() => switchView('split')}
         >{$t('textEditor.split')}</button>
         <button
           type="button"
-          class="menu-choice"
-          class:menu-choice-active={viewMode === 'preview'}
+          class="settings-btn"
+          class:bg-soft-active={viewMode === 'preview'}
           aria-pressed={viewMode === 'preview'}
           on:click={() => switchView('preview')}
         >{$t('textEditor.preview')}</button>
       </div>
       <button
         type="button"
-        class="menu-choice"
-        class:menu-choice-active={outlineOpen}
+        class="settings-btn"
+        class:bg-soft-active={outlineOpen}
         aria-pressed={outlineOpen}
         on:click={() => (outlineOpen = !outlineOpen)}
       >{$t('textEditor.outline')}</button>

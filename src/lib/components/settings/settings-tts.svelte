@@ -730,7 +730,7 @@
         {#if !$kokoroAccepted$}
           <div class="rounded-md border border-current/20 p-3 text-xs leading-relaxed">
             <p>{@html $t('settings.tts.kokoro.consent')}</p>
-            <p class="mt-1 opacity-70">{@html $t('settings.tts.kokoro.privacy')}</p>
+            <p class="mt-1 text-muted">{@html $t('settings.tts.kokoro.privacy')}</p>
             <button
               class="settings-btn mt-2"
               on:click={() => {
@@ -766,7 +766,7 @@
 
         {#if $kokoroAccepted$}
           <div class="flex items-center gap-2 flex-wrap">
-            <span class="text-xs opacity-70">{$t('settings.tts.voice')}</span>
+            <span class="text-xs text-muted">{$t('settings.tts.voice')}</span>
             <select
               class="settings-input px-2 py-1 text-sm max-w-xs"
               value={kokoroVoice}
@@ -859,7 +859,7 @@
       {#if sapiVoicesError}
         <p class="text-danger text-sm">{sapiVoicesError}</p>
       {:else if !sapiVoices.length}
-        <p class="text-sm opacity-60">{$t('settings.tts.noVoices')}</p>
+        <p class="text-sm text-muted">{$t('settings.tts.noVoices')}</p>
       {:else}
         <select
           class="settings-input px-2 py-1 text-sm max-w-xs"
@@ -893,7 +893,7 @@
       tooltip={$t('settings.tts.webVoices.tooltip')}
     >
       {#if !webVoices.length}
-        <p class="text-sm opacity-60">{$t('settings.tts.noVoices')}</p>
+        <p class="text-sm text-muted">{$t('settings.tts.noVoices')}</p>
       {:else}
         <select
           class="settings-input px-2 py-1 text-sm max-w-xs"
@@ -928,11 +928,11 @@
       title={$t('settings.item.customHttpTts')}
       tooltip={$t('settings.tip.customHttpTtsFull')}
     >
-      <p class="text-xs opacity-70 mb-2">
+      <p class="text-xs text-muted mb-2">
         {$t('settings.ttsCustom.hint')}
       </p>
       <div class="grid grid-cols-1 sm:grid-cols-[8rem_minmax(0,1fr)] gap-x-3 gap-y-2 items-start">
-        <span class="text-xs opacity-80 pt-2">{$t('settings.ttsCustom.preset')}</span>
+        <span class="text-xs text-muted pt-2">{$t('settings.ttsCustom.preset')}</span>
         <div class="flex flex-col gap-1.5">
           <div class="flex items-center gap-2 flex-wrap">
             <select
@@ -967,12 +967,12 @@
             >{revealCustomSecrets ? $t('settings.ttsCustom.hideContent') : $t('settings.ttsCustom.showContent')}<Ripple /></button>
           </div>
           {#if activePresetDef}
-            <p class="text-xs opacity-65 leading-snug">{$t(activePresetDef.hintKey)}</p>
+            <p class="text-xs text-muted leading-snug">{$t(activePresetDef.hintKey)}</p>
           {/if}
         </div>
 
         {#if activePresetDef?.stylePath}
-          <span class="text-xs opacity-80 pt-2">{$t('settings.ttsCustom.style')}</span>
+          <span class="text-xs text-muted pt-2">{$t('settings.ttsCustom.style')}</span>
           <div class="flex flex-col gap-1">
             <select
               class="settings-input max-w-full px-2 py-1 text-sm"
@@ -986,18 +986,18 @@
                 <option value={style.value}>{style.label}</option>
               {/each}
             </select>
-            <p class="text-xs opacity-65 leading-snug">{$t('settings.ttsCustom.styleHint')}</p>
+            <p class="text-xs text-muted leading-snug">{$t('settings.ttsCustom.styleHint')}</p>
           </div>
         {/if}
 
-        <span class="text-xs opacity-80 pt-2">{$t('settings.ttsCustom.method')}</span>
+        <span class="text-xs text-muted pt-2">{$t('settings.ttsCustom.method')}</span>
         <select class="settings-input px-2 py-1 text-sm w-24" bind:value={$ttsCustomMethod$}>
           <option value="POST">POST</option>
           <option value="PUT">PUT</option>
           <option value="GET">GET</option>
         </select>
 
-        <span class="text-xs opacity-80 pt-2">{$t('settings.ttsCustom.endpoint')}</span>
+        <span class="text-xs text-muted pt-2">{$t('settings.ttsCustom.endpoint')}</span>
         <input
           type="text"
           class="settings-input px-2 py-1 text-sm"
@@ -1006,7 +1006,7 @@
           bind:value={$ttsCustomEndpoint$}
         />
 
-        <span class="text-xs opacity-80 pt-2">{$t('settings.ttsCustom.headers')}</span>
+        <span class="text-xs text-muted pt-2">{$t('settings.ttsCustom.headers')}</span>
         <textarea
           class="settings-input px-2 py-1 text-xs font-mono"
           class:secret-masked={!revealCustomSecrets}
@@ -1014,7 +1014,7 @@
           bind:value={$ttsCustomHeaders$}
         ></textarea>
 
-        <span class="text-xs opacity-80 pt-2">{$t('settings.ttsCustom.body')}</span>
+        <span class="text-xs text-muted pt-2">{$t('settings.ttsCustom.body')}</span>
         <textarea
           class="settings-input px-2 py-1 text-xs font-mono"
           class:secret-masked={!revealCustomSecrets}
@@ -1022,7 +1022,7 @@
           bind:value={$ttsCustomBody$}
         ></textarea>
 
-        <span class="text-xs opacity-80 pt-2">{$t('settings.ttsCustom.audioPath')}</span>
+        <span class="text-xs text-muted pt-2">{$t('settings.ttsCustom.audioPath')}</span>
         <input
           type="text"
           class="settings-input px-2 py-1 text-sm font-mono"
@@ -1030,7 +1030,7 @@
           bind:value={$ttsCustomAudioPath$}
         />
 
-        <span class="text-xs opacity-80 pt-2">{$t('settings.ttsCustom.proxy')}</span>
+        <span class="text-xs text-muted pt-2">{$t('settings.ttsCustom.proxy')}</span>
         <input
           type="text"
           class="settings-input px-2 py-1 text-sm font-mono"

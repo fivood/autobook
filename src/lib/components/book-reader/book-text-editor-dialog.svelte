@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { primaryButtonClasses } from '$lib/css-classes';
   import { createEventDispatcher, onMount, tick } from 'svelte';
   import { t } from '$lib/i18n';
   import TextSourceEditor from '$lib/components/text-editor/text-source-editor.svelte';
@@ -70,12 +71,12 @@
   >
     <div class="flex items-center justify-between gap-3 border-b border-current/15 px-4 py-3">
       <div class="min-w-0">
-        <h2 class="truncate text-base font-medium">{$t('bookEditor.title', { title: bookTitle })}</h2>
-        <p class="mt-0.5 text-xs opacity-60">
+        <h2 class="truncate text-heading font-semibold">{$t('bookEditor.title', { title: bookTitle })}</h2>
+        <p class="mt-0.5 text-xs text-muted">
           {format === 'markdown' ? 'Markdown' : 'TXT'} · {$t('textEditor.chars', { n: charCount })}
         </p>
       </div>
-      <button type="button" class="menu-choice" disabled={saving} on:click={close}>
+      <button type="button" class="settings-btn" disabled={saving} on:click={close}>
         {$t('bookEditor.close')}
       </button>
     </div>
@@ -85,7 +86,7 @@
         {$t('bookEditor.recoveredWarning')}
       </div>
     {/if}
-    <div class="mx-4 mt-3 text-xs opacity-60">{$t('bookEditor.positionWarning')}</div>
+    <div class="mx-4 mt-3 text-xs text-muted">{$t('bookEditor.positionWarning')}</div>
 
     <div class="min-h-0 flex-1 p-4">
       <TextSourceEditor
@@ -105,7 +106,7 @@
         {#if originalSource !== undefined}
           <button
             type="button"
-            class="menu-choice"
+            class="settings-btn"
             disabled={saving || value === originalSource}
             on:click={() => (value = originalSource || '')}
           >{$t('bookEditor.restoreOriginal')}</button>
@@ -116,16 +117,16 @@
           <span class="text-sm" style="color:var(--danger-color);"
             >{$t('bookEditor.discardConfirm')}</span
           >
-          <button type="button" class="menu-choice" on:click={keepEditing}>
+          <button type="button" class="settings-btn" on:click={keepEditing}>
             {$t('bookEditor.keepEditing')}
           </button>
         {/if}
-        <button type="button" class="menu-choice" disabled={saving} on:click={close}>
+        <button type="button" class="settings-btn" disabled={saving} on:click={close}>
           {confirmingDiscard ? $t('bookEditor.discard') : $t('bookEditor.cancel')}
         </button>
         <button
           type="button"
-          class="menu-choice menu-choice-active min-w-[6rem]"
+          class={primaryButtonClasses}
           disabled={saving || !changed}
           on:click={save}
         >{saving ? $t('bookEditor.saving') : $t('bookEditor.save')}</button>

@@ -87,7 +87,7 @@
 
 <PageHeader icon={mergeEntries.CHANGELOG.icon} titleKey="menu.changelog.title">
   <svelte:fragment slot="left">
-    <span class="ml-1 truncate text-sm opacity-80">{$t('changelog.installed', { version: appVersion })}</span>
+    <span class="ml-1 truncate text-sm text-menu-muted">{$t('changelog.installed', { version: appVersion })}</span>
   </svelte:fragment>
   <svelte:fragment slot="right">
     {#if isTauri()}
@@ -138,13 +138,13 @@
 
     <main bind:this={mainEl} class="w-full max-w-3xl flex-1 overflow-y-auto px-6 py-6">
       {#if !sections.length}
-        <p class="py-12 text-center opacity-50">{$t('changelog.empty')}</p>
+        <p class="py-12 text-center text-muted">{$t('changelog.empty')}</p>
       {:else}
         {@const current = sections[activeIdx]}
         <h2 class="mb-4 text-title font-semibold">v{current.version}</h2>
         {#if current.callouts.length}
           <div class="mb-5 rounded-lg border border-amber-500/40 bg-amber-500/10 p-4 text-sm">
-            <div class="mb-2 flex items-center gap-2 font-medium text-amber-700 dark:text-amber-300">
+            <div class="mb-2 flex items-center gap-2 font-medium">
               <Fa icon={faTriangleExclamation} /> {$t('changelog.notes')}
             </div>
             <ul class="space-y-1">
@@ -155,7 +155,7 @@
             {#if needsResetButton(current.callouts)}
               <button
                 type="button"
-                class="mt-3 flex items-center gap-2 rounded border border-amber-500/60 px-3 py-1.5 text-sm font-medium hover:bg-amber-500/20 disabled:opacity-50"
+                class="settings-btn mt-3"
                 disabled={resetting}
                 on:click={performReset}
               ><Fa icon={faRotateLeft} size="xs" /> {resetting ? $t('changelog.resetting') : $t('changelog.resetNow')}</button>

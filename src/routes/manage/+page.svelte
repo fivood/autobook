@@ -1821,7 +1821,7 @@
       <div
         tabindex="0"
         role="button"
-        class="menu-item context-menu-danger"
+        class="menu-item menu-item-danger"
         on:click={() => runFromContextMenu(() => confirmAndDeleteBooks(Array.from(selectedBookIds)))}
         on:keyup={activateOnKeyup}
       >{$t('manager.action.delete')}</div>
@@ -1888,7 +1888,7 @@
       {#if searchQuery}
         <button
           type="button"
-          class="absolute right-2 top-1/2 -translate-y-1/2 text-xs opacity-50 hover:opacity-100"
+          class="btn-icon btn-icon-sm !absolute right-1 top-1/2 -translate-y-1/2 text-xs opacity-50 hover:opacity-100"
           on:click={() => (searchQuery = '')}
           title={$t('library.search.clear')}
           aria-label={$t('library.search.clear')}
@@ -1896,7 +1896,7 @@
       {/if}
     </div>
     {#if visibleBookCards && $filteredBookCards$ && visibleBookCards.length !== $filteredBookCards$.length}
-      <span class="text-xs opacity-60">
+      <span class="text-xs text-muted">
         {visibleBookCards.length} / {$filteredBookCards$.length}
       </span>
     {/if}
@@ -1921,7 +1921,7 @@
       <span>{$t('library.search.noMatch')}</span>
       <button
         type="button"
-        class="rounded border border-current/20 px-3 py-1 hover-soft"
+        class="settings-btn"
         on:click={() => (searchQuery = '')}
       >{$t('library.search.clear')}</button>
     </div>
@@ -2018,17 +2018,6 @@
     padding-left: 1.75rem;
   }
 
-  /* `.menu-item:hover` inverts to the menu foreground, which would paint the
-     delete row the same as the harmless ones. */
-  .context-menu-danger {
-    color: var(--danger-color);
-  }
-
-  .context-menu-danger:hover {
-    background: var(--danger-color);
-    color: #fff;
-  }
-
   .selection-action {
     display: flex;
     align-items: center;
@@ -2049,7 +2038,7 @@
   /* Danger reads as danger on hover too — the inverted hover would otherwise
      paint the delete button the same as the harmless ones. */
   .selection-action-danger:hover {
-    background: var(--danger-color);
-    color: #fff;
+    background: color-mix(in srgb, var(--menu-danger) 16%, transparent);
+    color: var(--menu-danger);
   }
 </style>

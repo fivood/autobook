@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { primaryButtonClasses } from '$lib/css-classes';
   /**
    * @license BSD-3-Clause
    * Copyright (c) 2026, ッツ Reader Authors
@@ -238,8 +239,7 @@
   <div class="mt-4 flex flex-wrap justify-end gap-2">
     {#if isCustom}
       <button
-        class="settings-btn"
-        style="border-color:var(--danger-color);color:var(--danger-color);"
+        class="settings-btn settings-btn-danger"
         on:click={handleDelete}
       >
         {$t('theme.delete')}
@@ -263,8 +263,7 @@
       <Ripple />
     </button>
     <button
-      class="settings-btn"
-      style="background-color: var(--button-selected); border-color: var(--button-border, var(--button-selected)); color: var(--button-selected-text);"
+      class={primaryButtonClasses}
       on:click={handleSave}
     >
       {$t('theme.save')}

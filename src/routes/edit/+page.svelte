@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { primaryButtonClasses } from '$lib/css-classes';
   import { beforeNavigate, goto } from '$app/navigation';
   import { onDestroy, tick } from 'svelte';
   import TextSourceEditor from '$lib/components/text-editor/text-source-editor.svelte';
@@ -204,7 +205,7 @@
   <div class="flex items-center gap-3 border-b border-current/15 px-4 py-2">
     <button
       type="button"
-      class="menu-choice"
+      class="settings-btn"
       title={$t('menu.back.title')}
       on:click={goBack}
     >←</button>
@@ -212,20 +213,20 @@
       <div class="truncate text-sm font-medium" title={path}>
         {#if dirty}<span title={$t('fileEditor.unsaved')}>● </span>{/if}{name || $t('fileEditor.title')}
       </div>
-      {#if path}<div class="truncate text-xs opacity-50" title={path}>{path}</div>{/if}
+      {#if path}<div class="truncate text-xs text-muted" title={path}>{path}</div>{/if}
     </div>
-    {#if notice}<span class="text-sm opacity-70">{notice}</span>{/if}
+    {#if notice}<span class="text-sm text-muted">{notice}</span>{/if}
     {#if path && !loadError}
       <button
         type="button"
-        class="menu-choice"
+        class="settings-btn"
         title={$t(mode === 'read' ? 'fileEditor.editHint' : 'fileEditor.readHint')}
         on:click={toggleMode}
       >{$t(mode === 'read' ? 'fileEditor.edit' : 'fileEditor.read')}</button>
     {/if}
     <button
       type="button"
-      class="menu-choice menu-choice-active min-w-[5rem]"
+      class={primaryButtonClasses}
       disabled={!dirty || saving}
       title={$t('fileEditor.saveHint')}
       on:click={() => save()}
@@ -235,16 +236,16 @@
   {#if pending}
     <div class="flex flex-wrap items-center gap-2 border-b border-current/15 px-4 py-2 text-sm">
       <span class="flex-1" style="color:var(--danger-color);">{pending.message}</span>
-      <button type="button" class="menu-choice" on:click={() => (pending = undefined)}>
+      <button type="button" class="settings-btn" on:click={() => (pending = undefined)}>
         {$t('fileEditor.keepEditing')}
       </button>
-      <button type="button" class="menu-choice" on:click={confirmPending}>{pending.confirmLabel}</button>
+      <button type="button" class="settings-btn" on:click={confirmPending}>{pending.confirmLabel}</button>
     </div>
   {/if}
 
   <div class="min-h-0 flex-1">
     {#if !path}
-      <p class="p-4 opacity-60">{$t('fileEditor.noFile')}</p>
+      <p class="p-4 text-muted">{$t('fileEditor.noFile')}</p>
     {:else if loadError}
       <p class="p-4" style="color:var(--danger-color);">{loadError}</p>
     {:else if mode === 'read'}

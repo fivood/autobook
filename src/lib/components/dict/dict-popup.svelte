@@ -199,35 +199,35 @@
 >
   <div class="flex items-center gap-2 border-b border-current/10 px-3 py-2">
     <span class="truncate text-base font-medium">{word}</span>
-    <span class="text-xs opacity-50">{$t('dict.count', { n: loaded.length })}</span>
+    <span class="text-xs text-muted">{$t('dict.count', { n: loaded.length })}</span>
     <div class="flex-1" />
     <button
       type="button"
-      class="rounded p-1 opacity-60 hover-soft hover:opacity-100"
+      class="btn-icon -my-1 opacity-60 hover:opacity-100"
       title={$t('dict.pickFolderTooltip')}
       on:click={pickAndLoad}
       disabled={busy}
     ><Fa icon={faFolderOpen} size="xs" /></button>
     <button
       type="button"
-      class="rounded p-1 opacity-60 hover-soft hover:opacity-100"
+      class="btn-icon -my-1 opacity-60 hover:opacity-100"
       on:click={() => dispatch('close')}
     ><Fa icon={faTimes} size="xs" /></button>
   </div>
 
   <div class="flex-1 overflow-y-auto px-3 py-2 text-sm">
     {#if !loaded.length}
-      <div class="py-4 text-center text-sm opacity-70">
+      <div class="py-4 text-center text-sm text-muted">
         <p>{$t('dict.emptyLine1')}</p>
-        <p class="mt-1 text-xs opacity-60">{$t('dict.emptyLine2')}</p>
-        <p class="mt-3 text-xs opacity-50">{$t('dict.emptyLine3')}</p>
+        <p class="mt-1 text-xs text-muted">{$t('dict.emptyLine2')}</p>
+        <p class="mt-3 text-xs text-muted">{$t('dict.emptyLine3')}</p>
       </div>
     {:else if !results.length}
-      <p class="py-4 text-center text-sm opacity-50">{message || $t('dict.notFoundShort')}</p>
+      <p class="py-4 text-center text-sm text-muted">{message || $t('dict.notFoundShort')}</p>
     {:else}
       {#each results as r (r.dict)}
         <section class="mb-3">
-          <h4 class="mb-1 text-xs font-medium opacity-50">{r.dict}</h4>
+          <h4 class="mb-1 text-xs font-medium text-muted">{r.dict}</h4>
           {#each r.entries as entry, i (i)}
             <p class="whitespace-pre-wrap break-words leading-relaxed">{stripHtml(entry)}</p>
           {/each}
@@ -235,7 +235,7 @@
       {/each}
     {/if}
     {#if message && loaded.length && results.length}
-      <p class="mt-2 text-xs opacity-50">{message}</p>
+      <p class="mt-2 text-xs text-muted">{message}</p>
     {/if}
 
     {#if scanErrors.length}
@@ -247,10 +247,10 @@
              half-copied dictionaries can produce dozens, and this popup is
              ~20rem wide. -->
         {#each scanErrors.slice(0, 5) as err, i (i)}
-          <p class="break-words opacity-70">{err}</p>
+          <p class="break-words text-muted">{err}</p>
         {/each}
         {#if scanErrors.length > 5}
-          <p class="opacity-50">{$t('dict.scanErrorsMore', { n: scanErrors.length - 5 })}</p>
+          <p class="text-muted">{$t('dict.scanErrorsMore', { n: scanErrors.length - 5 })}</p>
         {/if}
       </section>
     {/if}
@@ -258,15 +258,15 @@
     {#if glossAvailable}
       <section class="mt-2 border-t border-current/10 pt-2">
         {#if gloss}
-          <h4 class="mb-1 flex items-center gap-1 text-xs font-medium opacity-50">
+          <h4 class="mb-1 flex items-center gap-1 text-xs font-medium text-muted">
             <Fa icon={faWandMagicSparkles} size="xs" />
             {$t('dict.glossHeading')}
           </h4>
           <p class="whitespace-pre-wrap break-words leading-relaxed">{gloss.meaning}</p>
           {#if gloss.note}
-            <p class="mt-1 text-xs opacity-60">{gloss.note}</p>
+            <p class="mt-1 text-xs text-muted">{gloss.note}</p>
           {/if}
-          <p class="mt-1 text-[11px] opacity-40">
+          <p class="mt-1 text-caption text-muted">
             {endpoint?.label ?? ''}{sentence ? '' : ` · ${$t('dict.glossNoSentence')}`}
           </p>
         {:else if glossError}
@@ -274,7 +274,7 @@
         {:else}
           <button
             type="button"
-            class="flex items-center gap-1.5 rounded px-1.5 py-1 text-xs opacity-70 hover-soft hover:opacity-100 disabled:cursor-wait"
+            class="btn-text"
             title={endpoint?.isLocal
               ? $t('dict.glossTooltipLocal', { model: endpoint.label })
               : $t('dict.glossTooltipCloud', { model: endpoint?.label ?? '' })}

@@ -72,13 +72,13 @@
   }
 </script>
 
-<div class="my-4 opacity-80">
+<div class="my-4 text-muted">
   {$t('stats.authors.header', { range: statisticsDateRangeLabel, n: authors.length })}
 </div>
 
 {#if booksWithoutAuthor > 0}
   <div
-    class="my-3 text-xs opacity-70 rounded border-l-2 pl-3 py-2"
+    class="my-3 text-xs text-muted rounded border-l-2 pl-3 py-2"
     style="border-color: var(--accent-color, #5f7e7b);"
   >
     {$t('stats.authors.unknownWarn', { n: booksWithoutAuthor })}
@@ -86,7 +86,7 @@
 {/if}
 
 {#if authors.length === 0}
-  <div class="opacity-60 text-sm py-6">{$t('stats.empty.period')}</div>
+  <div class="text-muted text-sm py-6">{$t('stats.empty.period')}</div>
 {:else}
   <div class="flex flex-col gap-2">
     {#each authors as row (row.author)}
@@ -95,12 +95,12 @@
           <div class="text-base font-medium truncate">
             {row.author === UNKNOWN_AUTHOR_KEY ? $t('stats.authors.unknown') : row.author}
           </div>
-          <div class="tabular-nums text-sm opacity-80 shrink-0">
+          <div class="tabular-nums text-sm text-muted shrink-0">
             {formatDuration(row.seconds)}
-            <span class="opacity-60 text-[11px]">· {percent(row.seconds)}%</span>
+            <span class="text-muted text-caption">· {percent(row.seconds)}%</span>
           </div>
         </div>
-        <div class="text-[11px] opacity-60 mt-1">
+        <div class="text-caption text-muted mt-1">
           {$t('stats.authors.stats', {
             books: $t('stats.authors.bookCount', { n: row.books.length }),
             chars: formatChars(row.chars),
@@ -110,7 +110,7 @@
         <div class="flex flex-wrap gap-1 mt-2">
           {#each row.books as title (title)}
             <span
-              class="text-[11px] px-2 py-0.5 rounded-full border border-current/25 truncate max-w-[16rem]"
+              class="text-caption px-2 py-0.5 rounded-full border border-current/25 truncate max-w-[16rem]"
               title={title}
             >
               {title}

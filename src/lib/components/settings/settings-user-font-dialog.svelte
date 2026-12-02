@@ -82,7 +82,7 @@
 <DialogTemplate>
   <div slot="content">
     {#if cacheLoaded}
-      <div class="border-b border-b-gray-200">
+      <div class="border-b border-current/20">
         <ul class="-mb-px flex items-center gap-4 text-sm font-medium">
           {#each tabs as tab (tab)}
             <li class="flex-1">
@@ -131,16 +131,14 @@
                 >
                   {userFont.fileName}
                 </div>
-                <div
-                  tabindex="0"
-                  role="button"
+                <button
+                  type="button"
                   title={$t('fonts.remove')}
-                  class="hover-soft rounded"
+                  class="btn-icon hover-danger"
                   on:click={() => removeFont(userFont.path)}
-                  on:keyup={activateOnKeyup}
                 >
                   <Fa icon={faTrashCan} />
-                </div>
+                </button>
               {/each}
             </div>
           {:else}

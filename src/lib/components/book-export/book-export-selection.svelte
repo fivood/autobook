@@ -16,7 +16,7 @@
   });
 </script>
 
-<h2 class="mb-4 text-xl font-medium">{$t('bookExport.targetHeading')}</h2>
+<h2 class="mb-4 text-heading font-semibold">{$t('bookExport.targetHeading')}</h2>
 <div class="mb-4 grid grid-cols-2 gap-8">
   {#each icons as icon (icon.source)}
     <BookExportIcon
@@ -29,7 +29,7 @@
     />
   {/each}
 </div>
-<h2 class="mb-2 text-xl font-medium">{$t('bookExport.contentHeading')}</h2>
+<h2 class="mb-2 text-heading font-semibold">{$t('bookExport.contentHeading')}</h2>
 <div class="grid grid-cols-2 gap-4 md:grid-cols-4">
   <div class="mr-4">
     <input type="checkbox" id="bookdata" name="data" value="data" bind:group={dataToReplicate} />

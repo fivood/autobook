@@ -81,29 +81,28 @@
 </script>
 
 <div class="settings-scope flex items-center p-4">
-  <button class="flex items-end md:items-center" on:click={() => dispatch('close')}>
+  <button class="btn-icon" on:click={() => dispatch('close')}>
     <Fa icon={faXmark} />
   </button>
-  <div class="flex flex-1 justify-end">
+  <div class="flex flex-1 flex-wrap justify-end gap-1">
     <button
-      class="mr-2 sm:mr-4 hover-danger"
-      class:opacity-40={!$statisticsTitleFilterEnabled$}
+      class="btn-text"
       disabled={!$statisticsTitleFilterEnabled$}
       title={$statisticsTitleFilterEnabled$ ? $t('stats.filter.byTitle') : $t('stats.filter.unavailable')}
       on:click={openTitleFilter}
     >
       {$t('stats.filter.books')}
     </button>
-    <button class="mr-2 sm:mr-4 hover-danger" on:click={() => exportStatisticsData(false)}>
+    <button class="btn-text" on:click={() => exportStatisticsData(false)}>
       {$t('stats.action.exportSelected')}
     </button>
-    <button class="mr-2 sm:mr-4 hover-danger" on:click={() => deleteStatisticsData(false)}>
+    <button class="btn-text hover-danger" on:click={() => deleteStatisticsData(false)}>
       {$t('stats.action.deleteSelected')}
     </button>
-    <button class="mr-2 sm:mr-4 hover-danger" on:click={() => exportStatisticsData()}>
+    <button class="btn-text" on:click={() => exportStatisticsData()}>
       {$t('stats.action.exportAll')}
     </button>
-    <button class="hover-danger" on:click={() => deleteStatisticsData()}>{$t('stats.action.deleteAll')}</button>
+    <button class="btn-text hover-danger" on:click={() => deleteStatisticsData()}>{$t('stats.action.deleteAll')}</button>
   </div>
 </div>
 <div class="settings-scope flex-1 p-4 overflow-auto">
@@ -142,8 +141,9 @@
           })}
       />
     </div>
-    <div class="flex flex-col justify-between pt-4 mx-2 text-xl sm:mx-0">
+    <div class="flex flex-col justify-end mx-2 text-lg sm:mx-0">
       <button
+        class="btn-icon btn-icon-sm"
         on:click={() =>
           dispatch('statisticsDateChange', {
             isStartDate: false,
@@ -153,6 +153,7 @@
         <Fa icon={faRightLong} />
       </button>
       <button
+        class="btn-icon btn-icon-sm"
         on:click={() =>
           dispatch('statisticsDateChange', {
             isStartDate: true,
@@ -188,7 +189,7 @@
     </div>
   </div>
   <button
-    class="text-left mt-3 hover-danger"
+    class="settings-btn mt-3"
     on:click={() => setStatisticsDatesToAllTime$.next()}
   >
     {$t('stats.settings.allTimeForSelected')}
@@ -266,7 +267,6 @@
   <div class="mt-4">
     <SettingsItemGroup title={$t('stats.settings.confirmDelete')} applyHeaderClasses={false}>
       <ButtonToggleGroup
-        invertColors
         options={optionsForToggle}
         bind:selectedOptionId={$confirmStatisticsDeletion$}
       />

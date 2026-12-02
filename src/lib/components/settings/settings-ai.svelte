@@ -114,7 +114,7 @@
         {$t('settings.ai.foundModels', { n: models.length })}
       </span>
     {:else if $localProbe$.status === 'unavailable'}
-      <span class="inline-flex items-center gap-1.5 text-xs opacity-60" title={$localProbe$.error}>
+      <span class="inline-flex items-center gap-1.5 text-xs text-muted" title={$localProbe$.error}>
         <Fa icon={faCircleQuestion} size="xs" />
         {$t('settings.ai.notDetected')}
       </span>
@@ -125,7 +125,7 @@
     <!-- A rejected CORS preflight and a runtime that is not running are the
          same opaque TypeError in the browser, so the raw reason is shown
          rather than guessed at. -->
-    <p class="mb-3 rounded border border-current/20 p-2 text-xs opacity-70 leading-relaxed">
+    <p class="mb-3 rounded border border-current/20 p-2 text-xs text-muted leading-relaxed">
       {$localProbe$.error}
       <br />
       {$t('settings.ai.corsHint')}
@@ -224,7 +224,7 @@
   </label>
 
   {#if models.length && !models.some((m) => parseParameterBillions(m.parameterSize) >= 3)}
-    <p class="mt-2 text-xs opacity-60">{$t('settings.ai.allModelsSmall')}</p>
+    <p class="mt-2 text-xs text-muted">{$t('settings.ai.allModelsSmall')}</p>
   {/if}
 
   <p class="mt-4 text-xs text-muted leading-relaxed">{$t('settings.ai.spoilerNote')}</p>

@@ -170,7 +170,7 @@
 <div class="flex items-center p-4">
   <button
     title={$t('stats.filter.close')}
-    class="flex items-end md:items-center"
+    class="menu-icon-button"
     on:click={() => dispatch('close')}
   >
     <Fa icon={faXmark} />
@@ -180,14 +180,14 @@
   <input
     type="search"
     placeholder={$t('stats.filter.placeholder')}
-    class="w-full text-black"
+    class="settings-input w-full placeholder:text-current/70"
     bind:value={titleFilter}
     on:input={handleTitleFilterChange}
   />
-  <div class="flex justify-between mt-6 text-2xl">
+  <div class="flex justify-between mt-6 text-lg">
     <button
       title={$t('stats.filter.apply')}
-      class="hover-danger"
+      class="menu-icon-button"
       on:click={() => {
         dispatch('applyFilter', titlesToFilter);
         dispatch('close');
@@ -195,17 +195,17 @@
     >
       <Fa icon={faCircleCheck} />
     </button>
-    <button title={$t('stats.filter.selectAll')} class="hover-danger" on:click={() => handleSelectAll(true)}>
+    <button title={$t('stats.filter.selectAll')} class="menu-icon-button" on:click={() => handleSelectAll(true)}>
       <Fa icon={faListCheck} />
     </button>
-    <button title={$t('stats.filter.selectNone')} class="hover-danger" on:click={() => handleSelectAll(false)}>
+    <button title={$t('stats.filter.selectNone')} class="menu-icon-button" on:click={() => handleSelectAll(false)}>
       <Fa icon={faList} />
     </button>
     <button
       title={$lastStatisticsFilterDateRangeOnly$
         ? $t('stats.filter.allTime')
         : $t('stats.filter.rangeOnly')}
-      class="hover-danger"
+      class="menu-icon-button"
       on:click={() => ($lastStatisticsFilterDateRangeOnly$ = !$lastStatisticsFilterDateRangeOnly$)}
     >
       <Fa icon={$lastStatisticsFilterDateRangeOnly$ ? faCalendarXmark : faCalendar} />
@@ -214,7 +214,7 @@
       title={$lastStatisticsFilterShowSelectedTitlesOnly$
         ? $t('stats.filter.showAll')
         : $t('stats.filter.selectedOnly')}
-      class="hover-danger"
+      class="menu-icon-button"
       on:click={() =>
         ($lastStatisticsFilterShowSelectedTitlesOnly$ =
           !$lastStatisticsFilterShowSelectedTitlesOnly$)}
@@ -224,7 +224,7 @@
     {#if $preFilteredTitlesForStatistics$.size}
       <button
         title={$t('stats.filter.clearPrefilter')}
-        class="hover-danger"
+        class="menu-icon-button"
         on:click={() => dispatch('clearPrefilter')}
       >
         <Fa icon={faTrash} />
@@ -239,8 +239,10 @@
         style:row-gap={`${statisticsTitleFilterBaseRowGap}rem`}
       >
         {#each currentTitlesToFilterRows as currentTitlesToFilterRow (currentTitlesToFilterRow.title)}
+          <!-- The theme accent is the menu's own colour on some themes. -->
           <input
             type="checkbox"
+            style="accent-color:var(--menu-foreground);"
             bind:checked={currentTitlesToFilterRow.isSelected}
             on:change={() => {
               if ($lastStatisticsFilterShowSelectedTitlesOnly$) {
@@ -258,15 +260,16 @@
         {/each}
       </div>
     {:else}
-      <div class="mt-6 text-2xl text-center text-muted">{$t('stats.filter.empty')}</div>
+      <div class="mt-6 text-center text-menu-muted">{$t('stats.filter.empty')}</div>
     {/if}
   </div>
   <div
-    class="my-6 flex justify-between"
+    class="my-6 flex items-center justify-between"
     class:invisible={statisticsTitleFilterMaxPages < 2}
     bind:this={statisticsTitleFilterButtonContainer}
   >
     <button
+      class="menu-icon-button"
       disabled={currentStatisticsTitleFilterPage === 1}
       class:opacity-25={currentStatisticsTitleFilterPage === 1}
       class:cursor-not-allowed={currentStatisticsTitleFilterPage === 1}
@@ -276,6 +279,7 @@
     </button>
     <div class="mx-6">{statisticsTitleFilterPageLabel}</div>
     <button
+      class="menu-icon-button"
       disabled={currentStatisticsTitleFilterPage === statisticsTitleFilterMaxPages}
       class:opacity-25={currentStatisticsTitleFilterPage === statisticsTitleFilterMaxPages}
       class:cursor-not-allowed={currentStatisticsTitleFilterPage === statisticsTitleFilterMaxPages}

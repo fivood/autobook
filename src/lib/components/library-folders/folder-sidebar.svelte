@@ -231,7 +231,7 @@
             <button
               type="button"
               title={$t('folders.new')}
-              class="-my-2 flex h-8 w-8 items-center justify-center rounded-md hover-soft"
+              class="btn-icon -my-2"
               on:click={onCreateFolder}
             >
               <Fa icon={faPlus} />
@@ -256,7 +256,7 @@
         <Fa icon={active ? faFolderOpen : faFolder} class="opacity-70 shrink-0" />
         {#if renamingId === folder.id}
           <input
-            class="min-w-0 flex-1 rounded border border-current/30 bg-background-color px-1 py-0.5 text-sm"
+            class="settings-input min-w-0 flex-1"
             bind:value={renameDraft}
             on:keydown={(ev) => {
               if (ev.key === 'Enter') commitRename();
@@ -275,11 +275,11 @@
             {folder.name}
           </button>
         {/if}
-        <span class="text-xs opacity-60">{(folderCounts.get(folder.id) || 0)}</span>
+        <span class="text-xs text-muted">{(folderCounts.get(folder.id) || 0)}</span>
         <button
           type="button"
           title={$t('folders.rename')}
-          class="pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-60 hover:opacity-100 px-1"
+          class="btn-icon btn-icon-sm -my-1 pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-60 hover:!opacity-100"
           on:click|stopPropagation={() => startRename(folder.id, folder.name)}
         >
           <Fa icon={faPencil} />
@@ -287,7 +287,7 @@
         <button
           type="button"
           title={$t('folders.delete')}
-          class="pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-60 hover:opacity-100 px-1"
+          class="btn-icon btn-icon-sm -my-1 pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-60 hover:!opacity-100"
           on:click|stopPropagation={() => confirmDelete(folder.id, folder.name)}
         >
           <Fa icon={faTrash} />

@@ -52,7 +52,7 @@
   {#each years as y (y)}
     <button
       type="button"
-      class="rounded border border-current/30 px-3 py-1 text-sm"
+      class="settings-btn"
       class:bg-soft-active={y === year}
       on:click={() => (year = y)}>{y}</button
     >
@@ -61,7 +61,7 @@
   {#each modules as id (id)}
     <button
       type="button"
-      class="rounded border border-current/30 px-2 py-0.5 text-xs"
+      class="settings-btn"
       class:opacity-40={!shown(id)}
       title={$t('stats.year.toggleHint')}
       aria-pressed={shown(id)}
@@ -73,45 +73,45 @@
   {#if $yearModulesHidden$.size}
     <button
       type="button"
-      class="rounded px-2 py-0.5 text-xs underline underline-offset-2 opacity-70 hover:opacity-100"
+      class="btn-text"
       on:click={() => yearModulesHidden$.next(new Set())}>{$t('stats.year.showAll')}</button
     >
   {/if}
 </div>
 
 {#if !summary || !summary.totalSeconds}
-  <div class="mt-16 text-center text-sm opacity-60">{$t('stats.year.empty')}</div>
+  <div class="mt-16 text-center text-sm text-muted">{$t('stats.year.empty')}</div>
 {:else}
   {#if shown('overview')}
     <div class="my-4 grid grid-cols-2 gap-3 md:grid-cols-4">
       <div class="rounded border border-current/30 p-3">
-        <div class="text-xs opacity-70">{$t('stats.summary.totalTime')}</div>
-        <div class="text-xl font-medium tabular-nums">{formatDuration(summary.totalSeconds)}</div>
+        <div class="text-xs text-muted">{$t('stats.summary.totalTime')}</div>
+        <div class="text-heading font-semibold tabular-nums">{formatDuration(summary.totalSeconds)}</div>
       </div>
       <div class="rounded border border-current/30 p-3">
-        <div class="text-xs opacity-70">
+        <div class="text-xs text-muted">
           {summary.totalPages
             ? $t('stats.summary.totalCharsAndPages')
             : $t('stats.summary.totalChars')}
         </div>
-        <div class="text-xl font-medium tabular-nums">
+        <div class="text-heading font-semibold tabular-nums">
           {formatChars(summary.totalChars)}{summary.totalPages
             ? ` / ${$t('stats.summary.pagesValue', { n: summary.totalPages })}`
             : ''}
         </div>
       </div>
       <div class="rounded border border-current/30 p-3">
-        <div class="text-xs opacity-70">{$t('stats.summary.readDays')}</div>
-        <div class="text-xl font-medium tabular-nums">{summary.activeDays}</div>
+        <div class="text-xs text-muted">{$t('stats.summary.readDays')}</div>
+        <div class="text-heading font-semibold tabular-nums">{summary.activeDays}</div>
       </div>
       <div class="rounded border border-current/30 p-3">
-        <div class="text-xs opacity-70">{$t('stats.summary.completedBooks')}</div>
-        <div class="text-xl font-medium tabular-nums">{summary.completedBooks}</div>
+        <div class="text-xs text-muted">{$t('stats.summary.completedBooks')}</div>
+        <div class="text-heading font-semibold tabular-nums">{summary.completedBooks}</div>
       </div>
     </div>
 
     <div class="my-4 rounded border border-current/30 p-3">
-      <div class="mb-2 text-xs opacity-70">{$t('stats.year.monthly')}</div>
+      <div class="mb-2 text-xs text-muted">{$t('stats.year.monthly')}</div>
       <div class="flex items-end gap-1">
         {#each summary.monthly as m (m.month)}
           <div
@@ -122,7 +122,7 @@
               class="w-full rounded-t bg-current/40"
               style="height: {bar(m.seconds, maxMonth, 6)}"
             ></div>
-            <div class="text-[10px] opacity-60">{m.month}</div>
+            <div class="text-caption text-muted">{m.month}</div>
           </div>
         {/each}
       </div>
@@ -131,7 +131,7 @@
 
   {#if shown('playback')}
     <div class="my-4 rounded border border-current/30 p-3">
-      <div class="mb-2 text-xs opacity-70">{$t('stats.year.module.playback')}</div>
+      <div class="mb-2 text-xs text-muted">{$t('stats.year.module.playback')}</div>
       {#if summary.ttsSeconds || summary.typewriterSeconds}
         <div class="flex h-3 w-full overflow-hidden rounded bg-current/10">
           <div
@@ -146,7 +146,7 @@
         <div class="mt-2 grid gap-1 text-xs sm:grid-cols-3">
           <div>
             {$t('stats.year.tts')} · {formatDuration(summary.ttsSeconds)}
-            <span class="opacity-60"
+            <span class="text-muted"
               >{pct(summary.ttsSeconds, summary.totalSeconds)}% · {formatChars(
                 summary.ttsCharacters
               )}</span
@@ -154,7 +154,7 @@
           </div>
           <div>
             {$t('stats.year.typewriter')} · {formatDuration(summary.typewriterSeconds)}
-            <span class="opacity-60"
+            <span class="text-muted"
               >{pct(summary.typewriterSeconds, summary.totalSeconds)}% · {formatChars(
                 summary.typewriterCharacters
               )}</span
@@ -162,7 +162,7 @@
           </div>
           <div>
             {$t('stats.year.manual')} · {formatDuration(manualSeconds)}
-            <span class="opacity-60">{pct(manualSeconds, summary.totalSeconds)}%</span>
+            <span class="text-muted">{pct(manualSeconds, summary.totalSeconds)}%</span>
           </div>
         </div>
         <div class="mt-3 flex items-end gap-1">
@@ -181,14 +181,14 @@
           {/each}
         </div>
       {:else}
-        <div class="text-xs opacity-60">{$t('stats.year.noPlayback')}</div>
+        <div class="text-xs text-muted">{$t('stats.year.noPlayback')}</div>
       {/if}
     </div>
   {/if}
 
   {#if shown('habits')}
     <div class="my-4 rounded border border-current/30 p-3">
-      <div class="mb-2 text-xs opacity-70">{$t('stats.year.module.habits')}</div>
+      <div class="mb-2 text-xs text-muted">{$t('stats.year.module.habits')}</div>
       {#if summary.sessionStats}
         <div class="flex items-end gap-[2px]">
           {#each summary.sessionStats.hourHistogram as sec, hour (hour)}
@@ -199,31 +199,31 @@
             ></div>
           {/each}
         </div>
-        <div class="mt-1 flex justify-between text-[10px] opacity-50">
+        <div class="mt-1 flex justify-between text-caption text-muted">
           <span>0</span><span>6</span><span>12</span><span>18</span><span>23</span>
         </div>
       {/if}
       <div class="mt-3 grid gap-1 text-xs sm:grid-cols-2">
         <div>
           {$t('stats.year.weekday')} · {formatDuration(summary.weekSplit.weekdaySeconds)}
-          <span class="opacity-60"
+          <span class="text-muted"
             >{$t('stats.year.days', { n: summary.weekSplit.weekdayDays })}</span
           >
         </div>
         <div>
           {$t('stats.year.weekend')} · {formatDuration(summary.weekSplit.weekendSeconds)}
-          <span class="opacity-60"
+          <span class="text-muted"
             >{$t('stats.year.days', { n: summary.weekSplit.weekendDays })}</span
           >
         </div>
       </div>
       {#if summary.sessionBuckets}
         {@const buckets = summary.sessionBuckets}
-        <div class="mt-3 text-xs opacity-70">{$t('stats.year.sessionLengths')}</div>
+        <div class="mt-3 text-xs text-muted">{$t('stats.year.sessionLengths')}</div>
         <div class="mt-1 flex flex-wrap gap-2 text-xs">
           {#each buckets.counts as count, i (i)}
             <div class="rounded border border-current/20 px-2 py-1">
-              <span class="opacity-60"
+              <span class="text-muted"
                 >{i === 0
                   ? $t('stats.year.bucketUnder', { max: buckets.edges[0] })
                   : i === buckets.counts.length - 1
@@ -244,7 +244,7 @@
   {#if shown('structure')}
     {@const structure = summary.structure}
     <div class="my-4 rounded border border-current/30 p-3">
-      <div class="mb-2 text-xs opacity-70">{$t('stats.year.module.structure')}</div>
+      <div class="mb-2 text-xs text-muted">{$t('stats.year.module.structure')}</div>
       <div class="flex h-3 w-full overflow-hidden rounded bg-current/10">
         <div
           class="bg-current/70"
@@ -258,11 +258,11 @@
       <div class="mt-2 grid gap-1 text-xs sm:grid-cols-2">
         <div>
           {$t('stats.year.textBooks')} · {formatDuration(structure.textSeconds)}
-          <span class="opacity-60">{$t('stats.year.books', { n: structure.textBooks })}</span>
+          <span class="text-muted">{$t('stats.year.books', { n: structure.textBooks })}</span>
         </div>
         <div>
           {$t('stats.year.imageBooks')} · {formatDuration(structure.imageSeconds)}
-          <span class="opacity-60">{$t('stats.year.books', { n: structure.imageBooks })}</span>
+          <span class="text-muted">{$t('stats.year.books', { n: structure.imageBooks })}</span>
         </div>
       </div>
       <div class="mt-3 flex flex-wrap gap-2 text-xs">
@@ -271,11 +271,11 @@
             <!-- The code, not a translated name: a book can be in any
                  language and a lookup table would only cover the three the UI
                  itself speaks. -->
-            <span class="opacity-60"
+            <span class="text-muted"
               >{entry.language ? entry.language.toUpperCase() : $t('stats.year.langUnknown')}</span
             >
             <span class="tabular-nums">{formatDuration(entry.seconds)}</span>
-            <span class="tabular-nums opacity-60"
+            <span class="tabular-nums text-muted"
               >{$t('stats.year.books', { n: entry.books })}</span
             >
           </div>
@@ -286,7 +286,7 @@
 
   {#if shown('notes')}
     <div class="my-4 rounded border border-current/30 p-3">
-      <div class="mb-2 text-xs opacity-70">{$t('stats.year.module.notes')}</div>
+      <div class="mb-2 text-xs text-muted">{$t('stats.year.module.notes')}</div>
       {#if highlights && (highlights.totalHighlights || highlights.totalNotes)}
         <div class="grid gap-1 text-xs sm:grid-cols-4">
           <div>
@@ -314,7 +314,7 @@
                 {$t('stats.year.highlightCount')}
                 {book.highlights}
               </div>
-              <div class="text-right tabular-nums opacity-70">
+              <div class="text-right tabular-nums text-muted">
                 {$t('stats.year.noteCount')}
                 {book.notes}
               </div>
@@ -322,21 +322,21 @@
           {/each}
         </div>
       {:else}
-        <div class="text-xs opacity-60">{$t('stats.year.noHighlights')}</div>
+        <div class="text-xs text-muted">{$t('stats.year.noHighlights')}</div>
       {/if}
     </div>
   {/if}
 
   {#if shown('books')}
     <div class="my-4 rounded border border-current/30 p-3">
-      <div class="mb-2 text-xs opacity-70">{$t('stats.year.module.books')}</div>
+      <div class="mb-2 text-xs text-muted">{$t('stats.year.module.books')}</div>
       <div class="grid gap-1 text-xs">
         {#each summary.topBooks as book, i (book.title)}
           <div class="grid items-center gap-2" style="grid-template-columns: 1.5rem 1fr 5rem 6rem;">
-            <div class="tabular-nums opacity-50">{i + 1}</div>
+            <div class="tabular-nums text-muted">{i + 1}</div>
             <div class="truncate" title={book.title}>{book.title}</div>
             <div class="text-right tabular-nums">{formatDuration(book.seconds)}</div>
-            <div class="text-right tabular-nums opacity-70">
+            <div class="text-right tabular-nums text-muted">
               {book.pages
                 ? $t('stats.summary.pagesValue', { n: book.pages })
                 : formatChars(book.chars)}

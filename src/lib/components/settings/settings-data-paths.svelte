@@ -227,9 +227,9 @@
 </script>
 
 {#if !isTauri()}
-  <p class="opacity-70 text-sm">{$t('dataPaths.desktopOnly')}</p>
+  <p class="text-muted text-sm">{$t('dataPaths.desktopOnly')}</p>
 {:else if loading}
-  <p class="opacity-70 text-sm">{$t('dataPaths.loading')}</p>
+  <p class="text-muted text-sm">{$t('dataPaths.loading')}</p>
 {:else if paths}
   <div class="text-sm">
     <div class="grid">
@@ -367,9 +367,9 @@
     display: flex;
     flex-direction: column;
     padding: 0.65rem 0.8rem;
-    border: 1px solid var(--fg-dim, currentColor);
+    border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
     border-radius: 0.5rem;
-    background: rgba(127, 127, 127, 0.05);
+    background: color-mix(in srgb, currentColor 5%, transparent);
     min-width: 0;
   }
   .label {
@@ -400,7 +400,7 @@
     font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
     font-size: 0.8125rem;
     padding: 0.25rem 0.4rem;
-    background: rgba(127, 127, 127, 0.12);
+    background: color-mix(in srgb, currentColor 10%, transparent);
     border-radius: 0.3rem;
   }
   .fs-actions {
@@ -418,7 +418,7 @@
   }
   .message {
     font-size: 0.8125rem;
-    opacity: 0.7;
+    color: var(--muted-text);
   }
   .hint {
     font-size: 0.8125rem;

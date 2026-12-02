@@ -2,7 +2,6 @@
   import { inputClasses } from '$lib/css-classes';
   import { reservedFontNames } from '$lib/data/fonts';
   import { userFonts$ } from '$lib/data/store';
-  import { activateOnKeyup } from '$lib/functions/utils';
   import { faFloppyDisk } from '@fortawesome/free-solid-svg-icons';
   import Fa from 'svelte-fa';
   import { t, tImmediate } from '$lib/i18n';
@@ -93,7 +92,7 @@
 <div class="flex flex-col min-w-[15rem] md:min-w-[20rem]">
   <span>{$t('fonts.name')}</span>
   <input
-    class="mt-2"
+    class={inputClasses}
     type="text"
     bind:value={fontName}
     on:blur={() => {
@@ -111,7 +110,7 @@
   />
   <div class:invisible={currentError === 'no error'} class="my-2 text-danger">{currentError}</div>
   <div class="flex items-center just justify-between">
-    <label class={`${inputClasses} w-40 text-center py-2 hover:opacity-25 mr-2`}>
+    <label class="settings-btn">
       <input
         type="file"
         accept=".woff2,.woff,.ttf,.otf,application/font-woff2,application/font-woff,application/font-ttf,application/font-otf,font/woff2,font/woff,font/ttf,font/otf,font/opentype,font/truetype"
@@ -121,20 +120,14 @@
       />
       {fontFile ? $t('fonts.fileChosen') : $t('fonts.chooseFile')}
     </label>
-    <div
-      tabindex="0"
-      role="button"
+    <button
+      type="button"
+      class="btn-icon text-lg"
       title={canSave ? $t('theme.save') : $t('fonts.saveHint')}
-      class:text-gray-500={!canSave}
-      class:cursor-not-allowed={!canSave}
-      on:click={() => {
-        if (canSave) {
-          addFont();
-        }
-      }}
-      on:keyup={activateOnKeyup}
+      disabled={!canSave}
+      on:click={addFont}
     >
-      <Fa class="text-xl mx-2" icon={faFloppyDisk} />
-    </div>
+      <Fa icon={faFloppyDisk} />
+    </button>
   </div>
 </div>

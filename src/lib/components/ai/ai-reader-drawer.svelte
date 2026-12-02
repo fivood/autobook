@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { primaryButtonClasses } from '$lib/css-classes';
   import { createEventDispatcher, onDestroy, onMount, tick } from 'svelte';
   import Fa from 'svelte-fa';
   import {
@@ -314,7 +315,7 @@
       <label class="mb-2 flex items-center gap-2">
         {$t('settings.ai.provider')}
         <select
-          class="min-w-0 flex-1 rounded border border-current/20 bg-transparent px-2 py-1"
+          class="settings-input min-w-0 flex-1"
           value={$aiProvider$}
           on:change={onProviderChange}
         >
@@ -326,7 +327,7 @@
         <span>{$t('settings.ai.apiKey')}</span>
         <input
           type="password"
-          class="rounded border border-current/20 bg-transparent px-2 py-1"
+          class="settings-input"
           value={$aiApiKey$}
           on:input={onKeyInput}
           placeholder={provider === 'anthropic' ? 'sk-ant-...' : $t('ai.keyPlaceholder')}
@@ -337,7 +338,7 @@
         <span>{$t('ai.baseUrlLabel')}</span>
         <input
           type="text"
-          class="rounded border border-current/20 bg-transparent px-2 py-1"
+          class="settings-input"
           value={$aiBaseUrl$}
           on:input={onBaseInput}
           title={$t('ai.baseUrlTooltip')}
@@ -348,7 +349,7 @@
         <span>{$t('settings.ai.model')}</span>
         <input
           type="text"
-          class="rounded border border-current/20 bg-transparent px-2 py-1"
+          class="settings-input"
           value={$aiModel$}
           on:input={onModelInput}
           spellcheck="false"
@@ -357,14 +358,14 @@
       {#if $plaintextSecrets$.includes('aiApiKey')}
         <p class="text-xs" style="color:var(--danger-color);" role="alert">{$t('ai.keyPlaintext')}</p>
       {:else}
-        <p class="text-xs opacity-50">{$t('ai.privacyNote')}</p>
+        <p class="text-xs text-muted">{$t('ai.privacyNote')}</p>
       {/if}
-      <p class="mt-1 text-xs opacity-60">{$t('ai.localHint')}</p>
+      <p class="mt-1 text-xs text-muted">{$t('ai.localHint')}</p>
       <!-- These four inputs are the same stores the settings page writes, kept
            here only so a first-run user can start chatting without leaving the
            book. Everything else (local runtime, per-feature switches) lives in
            settings — this panel is deliberately not growing to match it. -->
-      <p class="mt-2 text-xs opacity-60">
+      <p class="mt-2 text-xs text-muted">
         <a href="/settings" class="underline">{$t('ai.moreInSettings')}</a>
       </p>
     </div>
@@ -399,22 +400,20 @@
       <textarea
         bind:value={input}
         rows="2"
-        class="flex-1 resize-none rounded border border-current/20 bg-transparent px-2 py-1.5 text-sm outline-none focus:border-current/40"
+        class="settings-input flex-1 resize-none"
         placeholder={$t('ai.inputPlaceholder')}
         on:keydown={handleKey}
       />
       {#if streaming}
         <button
           type="button"
-          class="flex h-8 items-center gap-1 whitespace-nowrap rounded-md border border-current/20 px-3 text-body hover-soft-strong"
-          style="color:var(--danger-color);"
+          class="settings-btn settings-btn-danger whitespace-nowrap"
           on:click={stop}
         ><Fa icon={faStop} size="xs" /> {$t('ai.stop')}</button>
       {:else}
         <button
           type="button"
-          class="flex h-8 items-center gap-1 whitespace-nowrap rounded-md px-3 text-body font-medium"
-          style="background:var(--menu-background);color:var(--menu-foreground);"
+          class="{primaryButtonClasses} gap-1 whitespace-nowrap"
           on:click={send}
           disabled={!input.trim()}
         ><Fa icon={faPaperPlane} size="xs" /> {$t('ai.send')}</button>

@@ -76,7 +76,7 @@
     <div class="text-muted text-center py-8">{$t('stats.hl.empty')}</div>
   {:else}
     <section class="my-6">
-      <h3 class="text-lg mb-2">{$t('stats.hl.byColor')}</h3>
+      <h3 class="text-heading font-semibold mb-2">{$t('stats.hl.byColor')}</h3>
       <div class="flex flex-col gap-2">
         {#each highlightSlots as color (color)}
           {@const count = summary.colorBreakdown[color]}
@@ -99,7 +99,7 @@
 
     {#if summary.byMonth.length > 1}
       <section class="my-6">
-        <h3 class="text-lg mb-2">{$t('stats.hl.byMonth')}</h3>
+        <h3 class="text-heading font-semibold mb-2">{$t('stats.hl.byMonth')}</h3>
         <div class="flex items-end gap-1 h-24">
           {#each summary.byMonth as m (m.monthKey)}
             <div class="flex-1 flex flex-col items-center gap-1">
@@ -108,7 +108,7 @@
                 style="height:{(m.count / monthMax) * 100}%;min-height:2px;opacity:.6"
                 title="{m.monthKey}: {m.count}"
               ></div>
-              <div class="text-[10px] opacity-60">{m.monthKey.slice(5)}</div>
+              <div class="text-caption text-muted">{m.monthKey.slice(5)}</div>
             </div>
           {/each}
         </div>
@@ -117,13 +117,13 @@
 
     {#if topBooks.length}
       <section class="my-6">
-        <h3 class="text-lg mb-2">{$t('stats.hl.topBooks')}</h3>
+        <h3 class="text-heading font-semibold mb-2">{$t('stats.hl.topBooks')}</h3>
         <div class="flex flex-col gap-1">
           {#each topBooks as book, i (book.title)}
             <div class="grid grid-cols-[2rem_1fr_auto] gap-3 items-center text-sm py-1 border-b border-current/20">
-              <div class="opacity-60 tabular-nums">#{i + 1}</div>
+              <div class="text-muted tabular-nums">#{i + 1}</div>
               <div class="truncate" title={book.title}>{book.title}</div>
-              <div class="opacity-80 tabular-nums text-right">
+              <div class="text-muted tabular-nums text-right">
                 {$t('stats.hl.bookCount', { n: book.highlights })}{book.notes
                   ? $t('stats.hl.bookNotes', { n: book.notes })
                   : ''}
@@ -136,7 +136,7 @@
 
     {#if topTags.length}
       <section class="my-6">
-        <h3 class="text-lg mb-2">{$t('stats.hl.topTags')}</h3>
+        <h3 class="text-heading font-semibold mb-2">{$t('stats.hl.topTags')}</h3>
         <div class="flex flex-wrap gap-2">
           {#each topTags as tagRow (tagRow.tag)}
             <span class="rounded-full border border-current/40 px-3 py-1 text-sm">

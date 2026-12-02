@@ -115,7 +115,7 @@
       <Fa icon={faFolder} size="xs" class="ml-2 opacity-60" />
       {#if renamingId === f.id}
         <input
-          class="min-w-0 flex-1 rounded border border-current/20 bg-transparent px-1.5 py-1 text-sm"
+          class="settings-input min-w-0 flex-1"
           bind:value={renameDraft}
           bind:this={renameInputEl}
           on:keydown={(ev) => {
@@ -131,17 +131,17 @@
           style:font-weight={active ? '600' : '400'}
           on:click={() => dispatch('select', key)}
         >
-          {f.name} <span class="text-xs opacity-50">{counts[key] ?? 0}</span>
+          {f.name} <span class="text-xs text-muted">{counts[key] ?? 0}</span>
         </button>
         <button
           type="button"
-          class="pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-50 hover:!opacity-100"
+          class="btn-icon btn-icon-sm pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-50 hover:!opacity-100"
           title={$t('folders.rename')}
           on:click={() => startRename(f)}
         ><Fa icon={faPen} size="xs" /></button>
         <button
           type="button"
-          class="pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-50 hover:!opacity-100 hover-danger"
+          class="btn-icon btn-icon-sm pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-50 hover:!opacity-100 hover-danger"
           title={$t('folders.delete')}
           on:click={() => startDelete(f)}
         ><Fa icon={faTrash} size="xs" /></button>

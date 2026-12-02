@@ -643,7 +643,7 @@
   </PageHeader>
 
   {#if syncMessage}
-    <div class="border-b border-current/10 px-4 py-2 text-xs opacity-70">{syncMessage}</div>
+    <div class="border-b border-current/10 px-4 py-2 text-xs text-muted">{syncMessage}</div>
   {/if}
 
   {#if highlights.length}
@@ -708,11 +708,11 @@
 
     <main class="mx-auto w-full max-w-4xl flex-1 px-4 py-6">
       {#if !loaded}
-        <p class="py-12 text-center opacity-50">{$t('notebook.loading')}</p>
+        <p class="py-12 text-center text-muted">{$t('notebook.loading')}</p>
       {:else if !highlights.length}
-        <p class="py-12 text-center opacity-50">{$t('notebook.emptyState')}</p>
+        <p class="py-12 text-center text-muted">{$t('notebook.emptyState')}</p>
       {:else if !groups.length}
-        <p class="py-12 text-center opacity-50">{$t('notebook.noMatch')}</p>
+        <p class="py-12 text-center text-muted">{$t('notebook.noMatch')}</p>
       {:else}
         {#each groups as group (group.title)}
           {@const isStandalone = group.title === STANDALONE_GROUP_TITLE}
@@ -758,17 +758,17 @@
                       {/if}
                       {#if linked.length}
                         <div class="mt-2 space-y-1 rounded border border-current/10 bg-current/5 p-2">
-                          <p class="text-xs opacity-50">{$t('notebook.linkedCount', { n: linked.length })}</p>
+                          <p class="text-xs text-muted">{$t('notebook.linkedCount', { n: linked.length })}</p>
                           {#each linked as lnk (lnk.id)}
                             <div class="flex items-start gap-2 text-xs">
                               <Fa icon={faLink} size="xs" class="mt-1 opacity-50" />
-                              <p class="line-clamp-1 flex-1 break-all opacity-80">
+                              <p class="line-clamp-1 flex-1 break-all text-muted">
                                 {(lnk.kind === 'note' ? lnk.memo : lnk.text).slice(0, 80)}
-                                <span class="opacity-50">— {lnk.bookTitle || $t('notebook.standalone')}</span>
+                                <span class="text-muted">— {lnk.bookTitle || $t('notebook.standalone')}</span>
                               </p>
                               <button
                                 type="button"
-                                class="opacity-50 hover-danger hover:opacity-100"
+                                class="btn-icon btn-icon-sm -my-1 opacity-50 hover-danger hover:opacity-100"
                                 title={$t('notebook.unlink')}
                                 on:click={() => unlinkOne(h, lnk.id)}
                               ><Fa icon={faUnlink} size="xs" /></button>
@@ -803,9 +803,9 @@
                             value={h.folderId ?? ''}
                             on:change={(ev) => handleFolderChange(h, ev)}
                           >
-                            <option value="" style="color:#000;">{$t('notebook.uncategorized')}</option>
+                            <option value="">{$t('notebook.uncategorized')}</option>
                             {#each folders as f (f.id)}
-                              <option value={f.id} style="color:#000;">{f.name}</option>
+                              <option value={f.id}>{f.name}</option>
                             {/each}
                           </select>
                         </label>

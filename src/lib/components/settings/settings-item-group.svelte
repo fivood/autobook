@@ -22,7 +22,15 @@
     </h2>
     <slot name="header" />
   </div>
-  <div>
+  <div class="controls">
     <slot />
   </div>
 </section>
+
+<style>
+  /* inputClasses' top margin is for a field under its own label; here it put
+     fields 4px below the toggles in the same row. */
+  .controls > :global(.settings-input) {
+    margin-top: 0;
+  }
+</style>

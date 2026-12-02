@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { buttonClasses, inputClasses, primaryButtonClasses } from '$lib/css-classes';
   import { createEventDispatcher, onMount, tick } from 'svelte';
   import type { HighlightSlot } from '$lib/data/database/books-db/versions/books-db';
   import { t } from '$lib/i18n';
@@ -118,17 +119,17 @@
     style="background:var(--background-color,#fff);color:var(--font-color,#333);"
   >
     <div class="mb-3 flex items-center justify-between">
-      <h3 class="text-base font-medium">
+      <h3 class="text-heading font-semibold">
         {mode === 'create' ? $t('notebook.editor.new') : $t('notebook.editor.edit')}
       </h3>
     </div>
 
     {#if restoredFromDraft}
-      <div class="mb-2 flex items-center justify-between rounded border border-current/10 bg-current/5 px-3 py-1.5 text-xs opacity-70">
-        <span>{$t('notebook.editor.draftRestored')}</span>
+      <div class="mb-2 flex items-center justify-between rounded border border-current/10 bg-current/5 px-3 py-1.5 text-xs">
+        <span class="text-muted">{$t('notebook.editor.draftRestored')}</span>
         <button
           type="button"
-          class="hover-danger"
+          class="btn-text hover-danger"
           on:click={discardDraft}
         >{$t('notebook.editor.discard')}</button>
       </div>
@@ -146,7 +147,7 @@
     />
 
     <div class="mt-2 flex items-center justify-between text-xs">
-      <div class="flex items-center gap-1.5 opacity-70">
+      <div class="flex items-center gap-1.5 text-muted">
         <span>{$t('notebook.editor.color')}</span>
         {#each HIGHLIGHT_SLOTS as c (c)}
           <button
@@ -159,13 +160,13 @@
           ><HighlightSlotSwatch slot={c} class="h-5 w-5 text-[0.6rem]" /></button>
         {/each}
       </div>
-      <span class="opacity-50">{$t('notebook.editor.chars', { n: charCount })}</span>
+      <span class="text-muted">{$t('notebook.editor.chars', { n: charCount })}</span>
     </div>
 
     <input
       type="text"
       bind:value={tagsInput}
-      class="mt-2 w-full rounded border border-current/20 bg-transparent px-2 py-1.5 text-sm"
+      class="{inputClasses} mt-2"
       placeholder={$t('notebook.editor.tagsPlaceholder')}
       on:keydown={handleKeydown}
     />
@@ -177,19 +178,18 @@
         >
         <button
           type="button"
-          class="rounded px-4 py-1.5 text-sm opacity-70 hover:opacity-100"
+          class={buttonClasses}
           on:click={keepEditing}
         >{$t('bookEditor.keepEditing')}</button>
       {/if}
       <button
         type="button"
-        class="rounded px-4 py-1.5 text-sm opacity-70 hover:opacity-100"
+        class={buttonClasses}
         on:click={close}
       >{confirmingDiscard ? $t('bookEditor.discard') : $t('notebook.editor.cancel')}</button>
       <button
         type="button"
-        class="rounded px-4 py-1.5 text-sm font-medium"
-        style="background:var(--menu-background);color:var(--menu-foreground);"
+        class={primaryButtonClasses}
         on:click={commit}
       >{$t('notebook.editor.save')}</button>
     </div>

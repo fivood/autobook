@@ -2,7 +2,7 @@
   import { faSpinner } from '@fortawesome/free-solid-svg-icons';
   import DialogTemplate from '$lib/components/dialog-template.svelte';
   import Ripple from '$lib/components/ripple.svelte';
-  import { buttonClasses } from '$lib/css-classes';
+  import { buttonClasses, primaryButtonClasses } from '$lib/css-classes';
   import type { BooksDbReadingGoal } from '$lib/data/database/books-db/versions/books-db';
   import {
     getDateRangeLabel,
@@ -279,7 +279,7 @@
         <span>{$t('goals.merge.newStart')}</span>
         <input
           disabled
-          class="mb-4 sm:ml-1"
+          class="settings-input mb-4 sm:ml-1"
           type="date"
           min={newReadingGoal.goalStartDate}
           bind:value={newStartDate}
@@ -291,7 +291,7 @@
       <span class:opacity-50={!archiveReadingGoal}>
         <span class="mr-2">{$t('goals.merge.archiveFrom')}</span>
         <input
-          class="w-full mt-2 sm:mt-0 md:w-[initial]"
+          class="settings-input w-full mt-2 sm:mt-0 md:w-[initial]"
           type="date"
           disabled={!archiveReadingGoal || !archiveDateEditable}
           bind:value={archivalStartDate}
@@ -299,7 +299,7 @@
         />
         <span class="mx-2">-</span>
         <input
-          class="w-full md:w-[initial]"
+          class="settings-input w-full md:w-[initial]"
           type="date"
           disabled={!archiveReadingGoal || !archiveDateEditable}
           bind:value={archivalEndDate}
@@ -345,7 +345,7 @@
       {$t('dialog.cancel')}
       <Ripple />
     </button>
-    <button class={buttonClasses} on:click={() => closeDialog()}>
+    <button class={primaryButtonClasses} on:click={() => closeDialog()}>
       {$t('goals.merge.confirm')}
       <Ripple />
     </button>

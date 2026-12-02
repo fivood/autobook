@@ -222,7 +222,7 @@
     z-index: 2;
     padding: 0.12rem 0.45rem;
     border-radius: 999px;
-    font-size: 0.65rem;
+    font-size: var(--fs-caption);
     font-weight: 600;
     letter-spacing: 0.02em;
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);

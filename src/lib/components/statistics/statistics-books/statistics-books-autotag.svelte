@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { primaryButtonClasses } from '$lib/css-classes';
   /**
    * Auto-tagging panel above the books table.
    *
@@ -151,10 +152,10 @@
       class="cursor-pointer hover-soft rounded px-1 -mx-1"
       on:click={() => (expanded = !expanded)}
     >
-      <span class="opacity-60 mr-1">{expanded ? '▾' : '▸'}</span>{$t('stats.autotag.title')}
+      <span class="text-muted mr-1">{expanded ? '▾' : '▸'}</span>{$t('stats.autotag.title')}
     </button>
 
-    <span class="opacity-60 text-xs">
+    <span class="text-muted text-xs">
       {#if running}
         {$t('stats.autotag.running', {
           done: job?.progress.batch ?? 0,
@@ -188,7 +189,7 @@
   </div>
 
   {#if job?.failedBatches}
-    <div class="px-3 pb-1 text-xs opacity-60">
+    <div class="px-3 pb-1 text-xs text-muted">
       {$t('stats.autotag.failedBatches', { n: job.failedBatches })}
     </div>
   {/if}
@@ -199,7 +200,7 @@
     <div class="px-3 pb-1 text-xs" style="color:var(--danger-color);">{error}</div>
   {/if}
   {#if appliedNote}
-    <div class="px-3 pb-1 text-xs opacity-70">{appliedNote}</div>
+    <div class="px-3 pb-1 text-xs text-muted">{appliedNote}</div>
   {/if}
 
   {#if expanded}
@@ -217,12 +218,12 @@
               <div class="truncate" title={s.title}>{s.title}</div>
               <div class="flex flex-wrap items-center gap-1 mt-0.5">
                 {#each s.newTags as tag (tag)}
-                  <span class="text-[11px] px-1.5 py-0.5 rounded bg-current/10">{tag}</span>
+                  <span class="text-caption px-1.5 py-0.5 rounded bg-current/10">{tag}</span>
                 {/each}
-                <span class="text-[10px] opacity-50 ml-1">{sourceLabel(s)}</span>
+                <span class="text-caption text-muted ml-1">{sourceLabel(s)}</span>
               </div>
               {#if s.existingTags.length}
-                <div class="text-[10px] opacity-40 mt-0.5 truncate">
+                <div class="text-caption text-muted mt-0.5 truncate">
                   {$t('stats.autotag.existing', { tags: s.existingTags.join(' · ') })}
                 </div>
               {/if}
@@ -232,15 +233,14 @@
       </ul>
 
       <div class="flex items-center gap-2 px-3 py-2 border-t border-current/20">
-        <button class="text-xs opacity-70 hover-soft rounded px-1.5 py-0.5" on:click={toggleAll}>
+        <button class="btn-text" on:click={toggleAll}>
           {selected.size === suggestions.length
             ? $t('stats.autotag.selectNone')
             : $t('stats.autotag.selectAll')}
         </button>
         <span class="flex-1"></span>
         <button
-          class="rounded px-3 py-1 text-xs disabled:opacity-40"
-          style="background:var(--menu-background);color:var(--menu-foreground);"
+          class={primaryButtonClasses}
           disabled={applying || !acceptedCount}
           on:click={apply}
         >
@@ -248,7 +248,7 @@
         </button>
       </div>
     {:else}
-      <div class="border-t border-current/20 px-3 py-3 text-xs opacity-60">
+      <div class="border-t border-current/20 px-3 py-3 text-xs text-muted">
         {$t('stats.autotag.emptyHint')}
       </div>
     {/if}

@@ -35,7 +35,7 @@
   import { exportHtmlAsMarkdownChunks, extractGlossaryCandidates, translateInBatches } from 'translator-workbench';
   import { createJob, pendingSegments, recordTranslationResults, setJobStatus, validateTranslationJob } from 'translator-workbench';
   import type { ComicBubble, ComicStorage, DocumentAdapter, GlossaryEntry, ModelInfo, TranslationDocument, TranslationJob, TranslationResult } from 'translator-workbench';
-  import { buttonClasses, inputClasses } from '$lib/css-classes';
+  import { primaryButtonClasses, inputClasses } from '$lib/css-classes';
   import { t, tImmediate } from '$lib/i18n';
 
   let translationDocument: TranslationDocument | undefined;
@@ -1048,7 +1048,7 @@
           })}
         </span>
         <button
-          class="btn-primary inline-flex h-8 items-center whitespace-nowrap rounded-md px-3.5 text-body font-medium"
+          class={primaryButtonClasses}
           on:click={restoreLatestJob}
         >
           {$t('translate.resume.action')}
@@ -1072,20 +1072,20 @@
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 class="font-medium">{$t('translate.progress.title')}</h2>
-          <p class="mt-1 text-sm opacity-70">{jobStatusLabel}{running ? $t('translate.progress.batchRunning') : ''}</p>
+          <p class="mt-1 text-sm text-muted">{jobStatusLabel}{running ? $t('translate.progress.batchRunning') : ''}</p>
         </div>
-        <strong class="text-xl">{progressPercent}%</strong>
+        <strong class="text-title">{progressPercent}%</strong>
       </div>
       <div class="mt-3 h-3 overflow-hidden rounded-full bg-current/20" role="progressbar" aria-label={$t('translate.progress.aria')} aria-valuemin="0" aria-valuemax="100" aria-valuenow={progressPercent}>
         <div class="h-full rounded-full transition-all duration-500" style="width:{progressPercent}%;background:var(--link-color,#155e75)"></div>
       </div>
       <div class="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
-        <div><span class="opacity-60">{$t('translate.progress.done')}</span><p class="font-medium">{$t('translate.segments', { n: completedSegmentCount })}</p></div>
-        <div><span class="opacity-60">{$t('translate.progress.remaining')}</span><p class="font-medium">{$t('translate.segments', { n: remainingSegmentCount })}</p></div>
-        <div><span class="opacity-60">Ollama</span><p class="truncate font-medium" title={runtimeMessage}>{runtimeMessage}</p></div>
-        <div><span class="opacity-60">{$t('translate.progress.checkpoint')}</span><p class="font-medium">{$t('translate.progress.autoSaved')}</p></div>
+        <div><span class="text-muted">{$t('translate.progress.done')}</span><p class="font-medium">{$t('translate.segments', { n: completedSegmentCount })}</p></div>
+        <div><span class="text-muted">{$t('translate.progress.remaining')}</span><p class="font-medium">{$t('translate.segments', { n: remainingSegmentCount })}</p></div>
+        <div><span class="text-muted">Ollama</span><p class="truncate font-medium" title={runtimeMessage}>{runtimeMessage}</p></div>
+        <div><span class="text-muted">{$t('translate.progress.checkpoint')}</span><p class="font-medium">{$t('translate.progress.autoSaved')}</p></div>
       </div>
-      {#if statusMessage}<p class="mt-3 text-sm opacity-80">{statusMessage}</p>{/if}
+      {#if statusMessage}<p class="mt-3 text-sm text-muted">{statusMessage}</p>{/if}
       {#if errorMessage}<p class="mt-3 text-sm" style="color:var(--danger-color);">{errorMessage}</p>{/if}
     </section>
   {/if}
@@ -1093,9 +1093,9 @@
   {#if enteredFromBook}
     <section class="rounded-lg border border-current/20 p-4">
       <h2 class="font-medium">{$t('translate.book.title')}</h2>
-      <p class="mt-1 text-sm opacity-70">{activeFileName}</p>
+      <p class="mt-1 text-sm text-muted">{activeFileName}</p>
       {#if loading}
-        <p class="mt-3 text-sm opacity-70">
+        <p class="mt-3 text-sm text-muted">
           {#if comicOcrProgress}
             {$t('translate.comic.ocr', { done: comicOcrProgress.page + (comicOcrProgress.cached ? 1 : 0), total: comicOcrProgress.total })}
             <span class="ml-2 inline-block h-1.5 rounded-full" style="width:{Math.round(((comicOcrProgress.page + 1) / comicOcrProgress.total) * 100)}%;background:var(--link-color);"></span>
@@ -1106,35 +1106,35 @@
       {/if}
       {#if translationDocument}
         <dl class="mt-4 grid grid-cols-2 gap-2 text-sm">
-          <dt class="opacity-60">{$t('translate.doc.title')}</dt><dd>{translationDocument.title || $t('translate.doc.untitled')}</dd>
-          <dt class="opacity-60">{$t('translate.doc.language')}</dt><dd>{translationDocument.sourceLanguage || $t('translate.doc.unknownLanguage')}</dd>
-          <dt class="opacity-60">{$t('translate.doc.segments')}</dt><dd>{translationDocument.segments.length}</dd>
-          <dt class="opacity-60">{$t('translate.doc.id')}</dt><dd class="break-all">{translationDocument.id}</dd>
+          <dt class="text-muted">{$t('translate.doc.title')}</dt><dd>{translationDocument.title || $t('translate.doc.untitled')}</dd>
+          <dt class="text-muted">{$t('translate.doc.language')}</dt><dd>{translationDocument.sourceLanguage || $t('translate.doc.unknownLanguage')}</dd>
+          <dt class="text-muted">{$t('translate.doc.segments')}</dt><dd>{translationDocument.segments.length}</dd>
+          <dt class="text-muted">{$t('translate.doc.id')}</dt><dd class="break-all">{translationDocument.id}</dd>
         </dl>
       {/if}
-      {#if statusMessage && !loading}<p class="mt-3 text-sm opacity-80">{statusMessage}</p>{/if}
+      {#if statusMessage && !loading}<p class="mt-3 text-sm text-muted">{statusMessage}</p>{/if}
       {#if errorMessage}<p class="mt-3 text-sm" style="color:var(--danger-color);">{errorMessage}</p>{/if}
-      <button class="mt-3 text-sm opacity-50 hover:opacity-100 hover-soft rounded px-2 py-1" on:click={() => { enteredFromBook = false; }}>{$t('translate.book.pickAnother')}</button>
+      <button class="btn-text mt-3" on:click={() => { enteredFromBook = false; }}>{$t('translate.book.pickAnother')}</button>
     </section>
   {:else}
     <section class="rounded-lg border border-current/20 p-4">
       <h2 class="font-medium">{$t('translate.import.title')}</h2>
-      <input class="mt-3 block w-full" type="file" multiple accept=".epub,.html,.htm,.txt,.text,.md,.markdown,.cbz,.cbr" on:change={inspect} />
-      <label class="mt-3 block text-sm text-muted">{$t('translate.import.folder')}
+      <input class="mt-3 block w-full text-body" type="file" multiple accept=".epub,.html,.htm,.txt,.text,.md,.markdown,.cbz,.cbr" on:change={inspect} />
+      <label class="mt-3 block text-sm"><span class="text-muted">{$t('translate.import.folder')}</span>
         <input class="mt-1 block w-full" type="file" multiple use:inputAllowDirectory on:change={inspect} />
       </label>
       {#if importQueue.length > 1}
         <div class="mt-3 rounded border border-current/20 p-3 text-sm">
-          <p class="opacity-70">{$t('translate.import.queued', { n: importQueue.length, name: activeFileName || importQueue[0]?.name || '' })}</p>
+          <p class="text-muted">{$t('translate.import.queued', { n: importQueue.length, name: activeFileName || importQueue[0]?.name || '' })}</p>
           <div class="mt-2 flex flex-wrap gap-2">
             {#each importQueue as queuedFile}
-              <button class="rounded border border-current/20 px-2 py-1 hover-soft" class:bg-soft-active={queuedFile.name === activeFileName} on:click={() => inspectFile(queuedFile)}>{queuedFile.name}</button>
+              <button class="settings-btn" class:bg-soft-active={queuedFile.name === activeFileName} on:click={() => inspectFile(queuedFile)}>{queuedFile.name}</button>
             {/each}
           </div>
         </div>
       {/if}
       {#if loading}
-        <p class="mt-3 text-sm opacity-70">
+        <p class="mt-3 text-sm text-muted">
           {#if comicOcrProgress}
             {$t('translate.comic.ocr', { done: comicOcrProgress.page + (comicOcrProgress.cached ? 1 : 0), total: comicOcrProgress.total })}
             <span class="ml-2 inline-block h-1.5 rounded-full" style="width:{Math.round(((comicOcrProgress.page + 1) / comicOcrProgress.total) * 100)}%;background:var(--link-color);"></span>
@@ -1145,10 +1145,10 @@
       {/if}
       {#if translationDocument}
         <dl class="mt-4 grid grid-cols-2 gap-2 text-sm">
-          <dt class="opacity-60">{$t('translate.doc.title')}</dt><dd>{translationDocument.title || $t('translate.doc.untitled')}</dd>
-          <dt class="opacity-60">{$t('translate.doc.language')}</dt><dd>{translationDocument.sourceLanguage || $t('translate.doc.unknownLanguage')}</dd>
-          <dt class="opacity-60">{$t('translate.doc.segments')}</dt><dd>{translationDocument.segments.length}</dd>
-          <dt class="opacity-60">{$t('translate.doc.id')}</dt><dd class="break-all">{translationDocument.id}</dd>
+          <dt class="text-muted">{$t('translate.doc.title')}</dt><dd>{translationDocument.title || $t('translate.doc.untitled')}</dd>
+          <dt class="text-muted">{$t('translate.doc.language')}</dt><dd>{translationDocument.sourceLanguage || $t('translate.doc.unknownLanguage')}</dd>
+          <dt class="text-muted">{$t('translate.doc.segments')}</dt><dd>{translationDocument.segments.length}</dd>
+          <dt class="text-muted">{$t('translate.doc.id')}</dt><dd class="break-all">{translationDocument.id}</dd>
         </dl>
       {/if}
     </section>
@@ -1157,10 +1157,10 @@
   {#if pendingComicOcr}
     <section class="rounded-lg border border-current/20 bg-current/5 p-4">
       <h2 class="font-medium">{$t('translate.comic.ocrTitle')}</h2>
-      <p class="mt-1 text-sm opacity-70">{$t('translate.comic.pendingOcr', { pages: pendingComicOcr.blobs.length })}</p>
+      <p class="mt-1 text-sm text-muted">{$t('translate.comic.pendingOcr', { pages: pendingComicOcr.blobs.length })}</p>
       <div class="mt-3 grid gap-3 sm:grid-cols-2">
         <label class="block text-sm">
-          <span class="opacity-70">{$t('settings.translate.ocrLang')}</span>
+          <span class="text-muted">{$t('settings.translate.ocrLang')}</span>
           <select class={inputClasses} value={ocrLangForBook(pendingComicOcr.book)} on:change={onComicOcrLangChange}>
             {#each OCR_LANGUAGE_OPTIONS as lang (lang.code)}
               <option value={lang.code} disabled={!isOcrLanguageSupported(lang.code, activeOcrProfile)}>
@@ -1192,7 +1192,7 @@
           <div class="flex items-center justify-between text-sm">
             <span>
               {$t('translate.comic.ocr', { done: comicOcrProgress.page + (comicOcrProgress.cached ? 1 : 0), total: comicOcrProgress.total })}
-              {#if comicOcrProgress.cached}<span class="opacity-60">· {$t('translate.comic.cached')}</span>{/if}
+              {#if comicOcrProgress.cached}<span class="text-muted">· {$t('translate.comic.cached')}</span>{/if}
             </span>
             <span class="tabular-nums">{Math.round(((comicOcrProgress.page + 1) / comicOcrProgress.total) * 100)}%</span>
           </div>
@@ -1200,11 +1200,10 @@
             <div class="h-full rounded-full transition-all duration-300" style="width:{Math.round(((comicOcrProgress.page + 1) / comicOcrProgress.total) * 100)}%;background:var(--link-color,#155e75);"></div>
           </div>
         {:else if loading}
-          <p class="text-sm opacity-70">{statusMessage || $t('translate.import.parsing')}</p>
+          <p class="text-sm text-muted">{statusMessage || $t('translate.import.parsing')}</p>
         {:else}
           <button
-            class="rounded px-3 py-2 text-sm disabled:opacity-50"
-            style="background:var(--menu-background);color:var(--menu-foreground);"
+            class={primaryButtonClasses}
             disabled={busy}
             on:click={() => { if (pendingComicOcr) runComicOcr(pendingComicOcr.blobs, pendingComicOcr.title, pendingComicOcr.fmt, pendingComicOcr.book); }}
           >
@@ -1218,7 +1217,7 @@
   {#if glossaryCandidates.length || worldGlossary.length}
     <section class="rounded-lg border border-current/20 p-4">
       <h2 class="font-medium">{$t('translate.glossary.title')}</h2>
-      <p class="mt-1 text-sm opacity-70">{$t('translate.glossary.hint')}</p>
+      <p class="mt-1 text-sm text-muted">{$t('translate.glossary.hint')}</p>
       <div class="mt-3 rounded border border-current/20 bg-current/5 p-3 text-sm">
         <label class="flex items-center gap-2">
           <input type="checkbox" bind:checked={reuseWorldGlossary} on:change={toggleWorldGlossaryReuse} />
@@ -1236,7 +1235,7 @@
             {#each glossaryCandidates as candidate}
               <tr class="border-b border-current/10">
                 <td class="p-2">{candidate.source}</td>
-                <td class="p-2 opacity-60">{candidate.occurrences}</td>
+                <td class="p-2 text-muted">{candidate.occurrences}</td>
                 <td class="p-2"><input class={inputClasses} value={glossaryTargets[candidate.source]} on:input={(event) => setGlossaryTarget(candidate.source, event)} placeholder={$t('translate.glossary.placeholder')} /></td>
               </tr>
             {/each}
@@ -1253,7 +1252,7 @@
         <p class="mt-1 text-sm text-muted">{runtimeMessage}</p>
         <p class="mt-1 text-xs text-muted">{$t('translate.runtime.endpointHint', { url: localTranslationBaseUrl() })}</p>
       </div>
-      <button class={buttonClasses} on:click={checkOllama}>{$t('translate.runtime.check')}</button>
+      <button class="settings-btn" on:click={checkOllama}>{$t('translate.runtime.check')}</button>
     </div>
     {#if models.length}
       <ul class="mt-4 list-disc pl-5 text-sm">
@@ -1270,7 +1269,7 @@
           <span class="flex items-center gap-1">
             {$t('translate.draft.model')}
             {#if draftSourceOverridden}
-              <button class="inline-flex opacity-50 hover:opacity-100" title={$t('translate.override.reset')} on:click={() => resetField('draftSource')}>
+              <button class="btn-icon btn-icon-sm -my-0.5 opacity-50 hover:opacity-100" title={$t('translate.override.reset')} on:click={() => resetField('draftSource')}>
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor" class="h-3 w-3"><path d="M13.5 3.5a.5.5 0 0 0-.5.5v.3l-.7-.7a5 5 0 1 0 .2 7.3.5.5 0 1 0-.7-.7 4 4 0 1 1-.2-5.8l.7.7H12a.5.5 0 0 0 0 1h2a.5.5 0 0 0 .5-.5V4a.5.5 0 0 0-.5-.5z"/></svg>
               </button>
             {/if}
@@ -1285,7 +1284,7 @@
             <span class="flex items-center gap-1">
               Ollama
               {#if localModelOverridden}
-                <button class="inline-flex opacity-50 hover:opacity-100" title={$t('translate.override.reset')} on:click={() => resetField('localModel')}>
+                <button class="btn-icon btn-icon-sm -my-0.5 opacity-50 hover:opacity-100" title={$t('translate.override.reset')} on:click={() => resetField('localModel')}>
                   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor" class="h-3 w-3"><path d="M13.5 3.5a.5.5 0 0 0-.5.5v.3l-.7-.7a5 5 0 1 0 .2 7.3.5.5 0 1 0-.7-.7 4 4 0 1 1-.2-5.8l.7.7H12a.5.5 0 0 0 0 1h2a.5.5 0 0 0 .5-.5V4a.5.5 0 0 0-.5-.5z"/></svg>
                 </button>
               {/if}
@@ -1297,7 +1296,7 @@
           <span class="flex items-center gap-1">
             {$t('translate.draft.targetLanguage')}
             {#if targetLangOverridden}
-              <button class="inline-flex opacity-50 hover:opacity-100" title={$t('translate.override.reset')} on:click={() => resetField('targetLanguage')}>
+              <button class="btn-icon btn-icon-sm -my-0.5 opacity-50 hover:opacity-100" title={$t('translate.override.reset')} on:click={() => resetField('targetLanguage')}>
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor" class="h-3 w-3"><path d="M13.5 3.5a.5.5 0 0 0-.5.5v.3l-.7-.7a5 5 0 1 0 .2 7.3.5.5 0 1 0-.7-.7 4 4 0 1 1-.2-5.8l.7.7H12a.5.5 0 0 0 0 1h2a.5.5 0 0 0 .5-.5V4a.5.5 0 0 0-.5-.5z"/></svg>
               </button>
             {/if}
@@ -1307,7 +1306,7 @@
       </div>
       {#if draftIsCloud}
         {#if cloudReady}
-          <p class="mt-3 text-sm opacity-70">{$t('translate.source.cloudUsing', { provider: cloudProvider, model: cloudModel })}</p>
+          <p class="mt-3 text-sm text-muted">{$t('translate.source.cloudUsing', { provider: cloudProvider, model: cloudModel })}</p>
         {:else}
           <p class="mt-3 text-sm" style="color:var(--danger-color);">{$t('translate.source.cloudNotReady')}</p>
         {/if}
@@ -1317,7 +1316,7 @@
           <span class="flex items-center gap-1">
             {$t('translate.draft.chunkChars')}
             {#if chunkCharsOverridden}
-              <button class="inline-flex opacity-50 hover:opacity-100" title={$t('translate.override.reset')} on:click={() => resetField('chunkChars')}>
+              <button class="btn-icon btn-icon-sm -my-0.5 opacity-50 hover:opacity-100" title={$t('translate.override.reset')} on:click={() => resetField('chunkChars')}>
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor" class="h-3 w-3"><path d="M13.5 3.5a.5.5 0 0 0-.5.5v.3l-.7-.7a5 5 0 1 0 .2 7.3.5.5 0 1 0-.7-.7 4 4 0 1 1-.2-5.8l.7.7H12a.5.5 0 0 0 0 1h2a.5.5 0 0 0 .5-.5V4a.5.5 0 0 0-.5-.5z"/></svg>
               </button>
             {/if}
@@ -1328,34 +1327,32 @@
       <div class="mt-4 flex flex-wrap items-center gap-2">
         {#if !draftFinished}
           <button
-            class="rounded px-3 py-2 text-sm disabled:opacity-50"
-            style="background:var(--menu-background);color:var(--menu-foreground);"
+            class={primaryButtonClasses}
             disabled={busy || !draftReady}
             on:click={startDraftTranslation}
           >
             {jobStatus === 'paused' || jobStatus === 'failed' ? $t('translate.draft.resume') : $t('translate.draft.start')}
           </button>
         {/if}
-        <button class="rounded border border-current/40 px-3 py-2 text-sm hover-soft disabled:opacity-50" disabled={!running} on:click={pauseTranslation}>{$t('translate.draft.pause')}</button>
+        <button class="settings-btn" disabled={!running} on:click={pauseTranslation}>{$t('translate.draft.pause')}</button>
         {#if translationDocument.format !== 'cbz' && translationDocument.format !== 'cbr'}
           <button
-            class="rounded px-3 py-2 text-sm disabled:opacity-50 {draftFinished ? '' : 'border border-current/20 hover-soft'}"
-            style={draftFinished ? 'background:var(--menu-background);color:var(--menu-foreground);' : ''}
+            class={draftFinished ? primaryButtonClasses : 'settings-btn'}
             disabled={!translations.size || busy}
             on:click={exportDraft}
           >{reviewed ? $t('translate.draft.exportReviewed') : $t('translate.draft.export')}</button>
         {:else}
-          <button class="rounded border border-current/20 px-3 py-2 text-sm hover-soft disabled:opacity-50" disabled={!translations.size || busy} on:click={goToReaderForOverlay}>{$t('translate.draft.viewOverlay')}</button>
+          <button class="settings-btn" disabled={!translations.size || busy} on:click={goToReaderForOverlay}>{$t('translate.draft.viewOverlay')}</button>
         {/if}
         {#if translationDocument.format === 'html'}
-          <button class="rounded border border-current/20 px-3 py-2 text-sm hover-soft disabled:opacity-50" disabled={!translations.size || busy} on:click={exportMarkdownChunks}>{$t('translate.draft.exportChunks')}</button>
+          <button class="settings-btn" disabled={!translations.size || busy} on:click={exportMarkdownChunks}>{$t('translate.draft.exportChunks')}</button>
         {/if}
       </div>
-      {#if statusMessage}<p class="mt-3 text-sm opacity-70">{statusMessage}</p>{/if}
+      {#if statusMessage}<p class="mt-3 text-sm text-muted">{statusMessage}</p>{/if}
       {#if translations.size}
         <div class="mt-4 max-h-96 overflow-auto space-y-3">
           {#each translationDocument.segments.filter((segment) => translations.has(segment.id)).slice(0, 30) as segment}
-            <div class="rounded border border-current/20 p-2 text-sm"><p class="opacity-60">{segment.source}</p><p class="mt-1">{translations.get(segment.id)}</p></div>
+            <div class="rounded border border-current/20 p-2 text-sm"><p class="text-muted">{segment.source}</p><p class="mt-1">{translations.get(segment.id)}</p></div>
           {/each}
         </div>
       {/if}
@@ -1365,13 +1362,13 @@
   {#if translationDocument && translations.size}
     <section class="rounded-lg border border-current/20 p-4">
       <h2 class="font-medium">{$t('translate.precision.title')}</h2>
-      <p class="mt-1 text-sm opacity-70">{$t('translate.precision.hint')}</p>
+      <p class="mt-1 text-sm text-muted">{$t('translate.precision.hint')}</p>
       <div class="mt-3 grid gap-3 sm:grid-cols-2">
         <div class="text-sm">
           <span class="flex items-center gap-1">
             {$t('translate.draft.model')}
             {#if reviewSourceOverridden}
-              <button class="inline-flex opacity-50 hover:opacity-100" title={$t('translate.override.reset')} on:click={() => resetField('reviewSource')}>
+              <button class="btn-icon btn-icon-sm -my-0.5 opacity-50 hover:opacity-100" title={$t('translate.override.reset')} on:click={() => resetField('reviewSource')}>
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor" class="h-3 w-3"><path d="M13.5 3.5a.5.5 0 0 0-.5.5v.3l-.7-.7a5 5 0 1 0 .2 7.3.5.5 0 1 0-.7-.7 4 4 0 1 1-.2-5.8l.7.7H12a.5.5 0 0 0 0 1h2a.5.5 0 0 0 .5-.5V4a.5.5 0 0 0-.5-.5z"/></svg>
               </button>
             {/if}
@@ -1386,7 +1383,7 @@
             <span class="flex items-center gap-1">
               Ollama
               {#if localModelOverridden}
-                <button class="inline-flex opacity-50 hover:opacity-100" title={$t('translate.override.reset')} on:click={() => resetField('localModel')}>
+                <button class="btn-icon btn-icon-sm -my-0.5 opacity-50 hover:opacity-100" title={$t('translate.override.reset')} on:click={() => resetField('localModel')}>
                   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor" class="h-3 w-3"><path d="M13.5 3.5a.5.5 0 0 0-.5.5v.3l-.7-.7a5 5 0 1 0 .2 7.3.5.5 0 1 0-.7-.7 4 4 0 1 1-.2-5.8l.7.7H12a.5.5 0 0 0 0 1h2a.5.5 0 0 0 .5-.5V4a.5.5 0 0 0-.5-.5z"/></svg>
                 </button>
               {/if}
@@ -1397,23 +1394,22 @@
       </div>
       {#if reviewIsCloud}
         {#if cloudReady}
-          <p class="mt-3 text-sm opacity-70">{$t('translate.source.cloudUsing', { provider: cloudProvider, model: cloudModel })}</p>
+          <p class="mt-3 text-sm text-muted">{$t('translate.source.cloudUsing', { provider: cloudProvider, model: cloudModel })}</p>
         {:else}
           <p class="mt-3 text-sm" style="color:var(--danger-color);">{$t('translate.source.cloudNotReady')}</p>
         {/if}
       {/if}
       <div class="mt-4 flex flex-wrap gap-2">
-        <button class="rounded border border-current/20 px-3 py-2 text-sm hover-soft disabled:opacity-50" disabled={busy || !precisionReady} on:click={checkReviewProvider}>{$t('translate.precision.check')}</button>
+        <button class="settings-btn" disabled={busy || !precisionReady} on:click={checkReviewProvider}>{$t('translate.precision.check')}</button>
         <button
-          class="rounded px-3 py-2 text-sm disabled:opacity-50"
-          style="background:var(--menu-background);color:var(--menu-foreground);"
+          class={primaryButtonClasses}
           disabled={busy || !precisionReady}
           on:click={startPrecisionReview}
         >
           {$t('translate.precision.start')}
         </button>
       </div>
-      {#if precisionMessage}<p class="mt-3 text-sm opacity-70">{precisionMessage}</p>{/if}
+      {#if precisionMessage}<p class="mt-3 text-sm text-muted">{precisionMessage}</p>{/if}
     </section>
   {/if}
 

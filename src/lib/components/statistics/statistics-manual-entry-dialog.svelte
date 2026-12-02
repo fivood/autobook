@@ -1,7 +1,7 @@
 <script lang="ts">
   import DialogTemplate from '$lib/components/dialog-template.svelte';
   import Ripple from '$lib/components/ripple.svelte';
-  import { buttonClasses, inputClasses } from '$lib/css-classes';
+  import { buttonClasses, inputClasses, primaryButtonClasses } from '$lib/css-classes';
   import { getDateString, getStartHoursDate } from '$lib/functions/statistic-util';
   import type { ManualStatisticEntry } from '$lib/components/statistics/statistics-types';
   import { database } from '$lib/data/store';
@@ -363,7 +363,7 @@
       <label class="flex flex-col gap-1">
         <div class="flex items-baseline justify-between">
           <span class="text-xs text-muted">{$t('manual.progress', { pct: progressPct ?? 0 })}</span>
-          <span class="text-[11px] text-muted">
+          <span class="text-caption text-muted">
             {$t('manual.progressChars', {
               n: (((progressPct ?? 0) * totalCharacters) / 100 / 10000).toFixed(1),
               total: (totalCharacters / 10000).toFixed(1),
@@ -391,7 +391,7 @@
     {#if trimmedTitle}
       <button
         type="button"
-        class="self-start text-xs opacity-70 hover:opacity-100 underline underline-offset-2"
+        class="btn-text -ml-2 self-start"
         on:click={openInNotebook}
         title={$t('manual.openNotebookTitle')}
       >
@@ -403,36 +403,36 @@
     <div class="mt-2 border-t border-current/25 pt-2">
       <button
         type="button"
-        class="w-full flex items-center justify-between text-xs opacity-70 hover:opacity-100 py-1"
+        class="btn-text w-full justify-between"
         on:click={() => (showBookMeta = !showBookMeta)}
       >
         <span
           >{$t('manual.bookInfo')} {hasBookMeta ? '·' : ''}
           {#if hasBookMeta}
-            <span class="opacity-80">{[author, publisher].filter(Boolean).join(' · ')}</span>
+            <span class="text-muted">{[author, publisher].filter(Boolean).join(' · ')}</span>
           {/if}</span
         >
-        <span class="text-[10px]">{showBookMeta ? $t('manual.collapse') : $t('manual.expand')}</span>
+        <span class="text-caption">{showBookMeta ? $t('manual.collapse') : $t('manual.expand')}</span>
       </button>
       {#if showBookMeta}
         <div class="flex flex-col gap-2 mt-2">
           <div class="flex gap-3">
             <label class="flex flex-col flex-1 min-w-0">
-              <span class="text-[11px] text-muted">{$t('manual.author')}</span>
+              <span class="text-caption text-muted">{$t('manual.author')}</span>
               <input type="text" class={inputClasses} bind:value={author} />
             </label>
             <label class="flex flex-col flex-1 min-w-0">
-              <span class="text-[11px] text-muted">{$t('manual.translator')}</span>
+              <span class="text-caption text-muted">{$t('manual.translator')}</span>
               <input type="text" class={inputClasses} bind:value={translator} />
             </label>
           </div>
           <div class="flex gap-3">
             <label class="flex flex-col flex-[2] min-w-0">
-              <span class="text-[11px] text-muted">{$t('manual.publisher')}</span>
+              <span class="text-caption text-muted">{$t('manual.publisher')}</span>
               <input type="text" class={inputClasses} bind:value={publisher} />
             </label>
             <label class="flex flex-col flex-1 min-w-0">
-              <span class="text-[11px] text-muted">{$t('manual.year')}</span>
+              <span class="text-caption text-muted">{$t('manual.year')}</span>
               <input
                 type="number"
                 min="1000"
@@ -445,11 +445,11 @@
           </div>
           <div class="flex gap-3">
             <label class="flex flex-col flex-[2] min-w-0">
-              <span class="text-[11px] text-muted">ISBN</span>
+              <span class="text-caption text-muted">ISBN</span>
               <input type="text" class={inputClasses} bind:value={isbn} />
             </label>
             <label class="flex flex-col flex-1 min-w-0">
-              <span class="text-[11px] text-muted">{$t('manual.totalChars')}</span>
+              <span class="text-caption text-muted">{$t('manual.totalChars')}</span>
               <input
                 type="number"
                 min="0"
@@ -461,11 +461,11 @@
             </label>
           </div>
           <label class="flex flex-col">
-            <span class="text-[11px] text-muted">{$t('manual.tags')}</span>
+            <span class="text-caption text-muted">{$t('manual.tags')}</span>
             <input type="text" class={inputClasses} bind:value={tagsInput} />
           </label>
           <label class="flex flex-col">
-            <span class="text-[11px] text-muted">{$t('manual.notes')}</span>
+            <span class="text-caption text-muted">{$t('manual.notes')}</span>
             <textarea
               class="{inputClasses} min-h-[3rem] resize-y"
               bind:value={bookNotes}
@@ -478,13 +478,13 @@
               {:else if existingCoverUrl && !clearCover}
                 <img src={existingCoverUrl} alt="existing cover" class="h-24 w-16 object-cover rounded border border-current/40" />
               {:else}
-                <div class="h-24 w-16 rounded border border-dashed border-current/40 flex items-center justify-center text-[10px] opacity-40">
+                <div class="h-24 w-16 rounded border border-dashed border-current/40 flex items-center justify-center text-caption opacity-40">
                   {$t('manual.noCover')}
                 </div>
               {/if}
             </div>
             <div class="flex flex-col gap-1 flex-1">
-              <span class="text-[11px] text-muted">{$t('manual.cover')}</span>
+              <span class="text-caption text-muted">{$t('manual.cover')}</span>
               <input
                 type="file"
                 accept="image/*"
@@ -492,7 +492,7 @@
                 class="text-xs"
               />
               {#if coverPreviewUrl || (existingCoverUrl && !clearCover)}
-                <button type="button" class="text-[11px] opacity-60 hover:opacity-100 self-start" on:click={removeCover}>
+                <button type="button" class="btn-text -ml-2 self-start" on:click={removeCover}>
                   {$t('manual.removeCover')}
                 </button>
               {/if}
@@ -503,8 +503,8 @@
     </div>
 
     {#if hasConflict}
-      <div class="mt-2 border border-yellow-500/60 rounded p-2 text-xs">
-        <div class="mb-1 font-medium text-yellow-600">
+      <div class="mt-2 rounded border border-current/40 bg-current/5 p-2 text-xs">
+        <div class="mb-1 font-medium">
           {$t('manual.conflict', { date: dateKey })}
         </div>
         <label class="flex items-center gap-2">
@@ -527,7 +527,7 @@
       {savedCount > 0 ? $t('manual.done') : $t('dialog.cancel')}
       <Ripple />
     </button>
-    <div class="flex-1 text-center text-[11px] text-muted">
+    <div class="flex-1 text-center text-caption text-muted">
       {#if savedCount > 0}{$t('manual.savedCount', { n: savedCount })}{/if}
     </div>
     <div class="flex gap-2">
@@ -542,7 +542,7 @@
           <Ripple />
         </button>
       {/if}
-      <button class={buttonClasses} on:click={submit} disabled={continuing}>
+      <button class={primaryButtonClasses} on:click={submit} disabled={continuing}>
         {$t('manual.add')}
         <Ripple />
       </button>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { buttonClasses, primaryButtonClasses } from '$lib/css-classes';
   import type { ToggleOption } from '$lib/components/button-toggle-group/toggle-option';
   import DialogTemplate from '$lib/components/dialog-template.svelte';
   import Ripple from '$lib/components/ripple.svelte';
@@ -200,7 +201,7 @@
     <div
       class="grid grid-cols-1 gap-2 items-center overflow-auto max-h-[60vh] sm:grid-cols-[auto_auto_5rem] sm:gap-4"
     >
-      <select class="sm:col-span-2" bind:value={themeToCopy}>
+      <select class="settings-input sm:col-span-2" bind:value={themeToCopy}>
         {#each existingThemes as theme (theme.id)}
           <option value={theme.id}>
             {theme.id}
@@ -208,8 +209,7 @@
         {/each}
       </select>
       <button
-        class="settings-btn m-1"
-        style="background-color: var(--button-selected); border-color: var(--button-border, var(--button-selected)); color: var(--button-selected-text);"
+        class="settings-btn"
         on:click={handleCopyTheme}
       >
         {$t('theme.copy')}
@@ -282,7 +282,7 @@
         on:alpha={handleAlphaValueChange}
       />
       <input
-        class="sm:col-span-2"
+        class="settings-input sm:col-span-2"
         type="text"
         placeholder={$t('theme.name')}
         bind:value={themeName}
@@ -300,15 +300,14 @@
   </div>
   <div class="mt-2 flex grow justify-between" slot="footer">
     <button
-      class="settings-btn m-1"
+      class={buttonClasses}
       on:click={() => dispatch('close')}
     >
       {$t('dialog.cancel')}
       <Ripple />
     </button>
     <button
-      class="settings-btn m-1"
-      style="background-color: var(--button-selected); border-color: var(--button-border, var(--button-selected)); color: var(--button-selected-text);"
+      class={primaryButtonClasses}
       on:click={handleSave}
     >
       {$t('theme.save')}

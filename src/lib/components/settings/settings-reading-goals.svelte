@@ -11,7 +11,7 @@
   import ConfirmDialog from '$lib/components/confirm-dialog.svelte';
   import MessageDialog from '$lib/components/message-dialog.svelte';
   import SettingsReadingGoalsMerge from '$lib/components/settings/settings-reading-goals-merge.svelte';
-  import { buttonClasses } from '$lib/css-classes';
+  import { inputClasses } from '$lib/css-classes';
   import type { BooksDbReadingGoal } from '$lib/data/database/books-db/versions/books-db';
   import { dialogManager } from '$lib/data/dialog-manager';
   import {
@@ -274,22 +274,14 @@
 </script>
 
 <div class="mb-8 sm:col-span-2 lg:col-span-3">
-  <div class="flex flex-grow">
-    <h1 class="mb-2 w-full text-heading font-semibold">
-      <span>{$t('goals.section')}</span>
-    </h1>
+  <div class="flex justify-end gap-2">
     {#if isInEditMode}
-      <button class={`${buttonClasses} mr-4 shrink-0 whitespace-nowrap`} disabled={saveDisabled} on:click={saveReadingGoal}>
-        <div
-          class="flex items-center justify-center hover:opacity-50"
-          class:cursor-not-allowed={saveDisabled}
-        >
-          <span class="mr-2">{$t('theme.save')}</span>
-          <Fa icon={faSave} />
-        </div>
+      <button class="settings-btn" disabled={saveDisabled} on:click={saveReadingGoal}>
+        {$t('theme.save')}
+        <Fa icon={faSave} />
       </button>
       <button
-        class={`${buttonClasses} shrink-0 whitespace-nowrap`}
+        class="settings-btn"
         on:click={() => {
           ({
             timeGoal: currentTimeGoal,
@@ -301,62 +293,52 @@
           isInEditMode = false;
         }}
       >
-        <div class="flex items-center justify-center hover:opacity-50">
-          <span class="mr-2">{$t('dialog.cancel')}</span>
-          <Fa icon={faCancel} />
-        </div>
+        {$t('dialog.cancel')}
+        <Fa icon={faCancel} />
       </button>
     {:else}
-      <button class={`${buttonClasses} shrink-0 whitespace-nowrap`} on:click={() => (isInEditMode = true)}>
-        <div class="flex items-center justify-center hover:opacity-50">
-          <span class="mr-2">{$t('goals.edit')}</span>
-          <Fa icon={faEdit} />
-        </div>
+      <button class="settings-btn" on:click={() => (isInEditMode = true)}>
+        {$t('goals.edit')}
+        <Fa icon={faEdit} />
       </button>
       <button
-        class={`${buttonClasses} shrink-0 whitespace-nowrap`}
+        class="settings-btn settings-btn-danger"
+        title={$t('goals.resetTitle')}
         disabled={!readingGoals.length}
         on:click={() => deleteReadingGoals()}
       >
-        <div
-          title={$t('goals.resetTitle')}
-          class="flex items-center justify-center hover:opacity-50"
-          class:cursor-not-allowed={!readingGoals.length}
-        >
-          <span class="mr-2">{$t('common.reset')}</span>
-          <Fa icon={faTrash} />
-        </div>
+        {$t('common.reset')}
+        <Fa icon={faTrash} />
       </button>
     {/if}
   </div>
-  <hr class="border-current/20" />
-  <div class="grid grid-cols-1 gap-4 justify-between items-end mt-4 md:grid-cols-4">
-    <div class="flex flex-col">
-      {$t('goals.timeGoal')}
+  <div class="grid grid-cols-1 gap-4 justify-between items-end mt-3 md:grid-cols-4">
+    <label>
+      <span class="settings-field-label">{$t('goals.timeGoal')}</span>
       <input
         type="number"
         min="0"
-        class:cursor-not-allowed={!isInEditMode}
+        class={inputClasses}
         disabled={!isInEditMode}
         bind:value={currentTimeGoalInMin}
         on:blur={(event) => handleReadingGoalChange(event, true)}
       />
-    </div>
-    <div class="flex flex-col">
-      {$t('goals.charGoal')}
+    </label>
+    <label>
+      <span class="settings-field-label">{$t('goals.charGoal')}</span>
       <input
         type="number"
         min="0"
-        class:cursor-not-allowed={!isInEditMode}
+        class={inputClasses}
         disabled={!isInEditMode}
         bind:value={currentCharacterGoal}
         on:blur={(event) => handleReadingGoalChange(event, false)}
       />
-    </div>
-    <div class="flex flex-col">
-      {$t('goals.frequency')}
+    </label>
+    <label>
+      <span class="settings-field-label">{$t('goals.frequency')}</span>
       <select
-        class:cursor-not-allowed={!isInEditMode}
+        class={inputClasses}
         disabled={!isInEditMode}
         bind:value={currentReadingGoalFrequency}
       >
@@ -366,21 +348,21 @@
           </option>
         {/each}
       </select>
-    </div>
-    <div class="flex flex-col">
-      {$t('goals.startDate')}
+    </label>
+    <label>
+      <span class="settings-field-label">{$t('goals.startDate')}</span>
       <input
         type="date"
-        class:cursor-not-allowed={!isInEditMode}
+        class={inputClasses}
         disabled={!isInEditMode}
         bind:value={currentReadingGoalStartDate}
       />
-    </div>
+    </label>
   </div>
-  <details class="mt-6 cursor-pointer">
-    <summary>{$t('goals.history', { n: readingGoals.length })}</summary>
+  <details class="mt-6">
+    <summary class="cursor-pointer">{$t('goals.history', { n: readingGoals.length })}</summary>
     {#if readingGoals.length}
-      <div class="grid-cols-[repeat(4,1fr)_0.1fr] hidden sm:grid">
+      <div class="mt-2 grid-cols-[repeat(4,1fr)_auto] items-center gap-y-1 hidden sm:grid">
         {#each historyReadingGoals as historyGoal (historyGoal.goalStartDate)}
           {@const dateRangeLabel = getDateRangeLabel(
             historyGoal.goalStartDate,
@@ -391,6 +373,7 @@
           <div>{$t('goals.chars', { n: historyGoal.characterGoal })}</div>
           <div>{$t('goals.freq.' + historyGoal.goalFrequency)}</div>
           <button
+            class="btn-icon btn-icon-sm hover-danger"
             on:click={() => deleteReadingGoals(historyGoal, dateRangeLabel)}
             title={$t('goals.deleteOne')}
           >
@@ -408,6 +391,7 @@
             {dateRangeLabel} / {$t('goals.minutes', { n: secondsToMinutes(historyGoal.timeGoal) })} /
             {$t('goals.chars', { n: historyGoal.characterGoal })} / {$t('goals.freq.' + historyGoal.goalFrequency)}
             <button
+              class="btn-icon btn-icon-sm hover-danger"
               on:click={() => deleteReadingGoals(historyGoal, dateRangeLabel)}
               title={$t('goals.deleteOne')}
             >
@@ -419,25 +403,23 @@
       <div class="mt-3 flex justify-between">
         <button
           title={currentHistoryIndex === 0 ? '' : $t('goals.prevPage')}
+          class="btn-icon"
           disabled={currentHistoryIndex === 0}
-          class:opacity-50={currentHistoryIndex === 0}
-          class:cursor-not-allowed={currentHistoryIndex === 0}
           on:click={() => (historyIndex -= 1)}
         >
           <Fa icon={faChevronLeft} />
         </button>
         <button
           title={hasNextHistoryPage ? $t('goals.nextPage') : ''}
+          class="btn-icon"
           disabled={!hasNextHistoryPage}
-          class:opacity-50={!hasNextHistoryPage}
-          class:cursor-not-allowed={!hasNextHistoryPage}
           on:click={() => (historyIndex += 1)}
         >
           <Fa icon={faChevronRight} />
         </button>
       </div>
     {:else}
-      <div class="text-muted">{$t('goals.historyEmpty')}</div>
+      <div class="mt-2 text-muted">{$t('goals.historyEmpty')}</div>
     {/if}
   </details>
 </div>

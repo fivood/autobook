@@ -48,14 +48,14 @@
   <svelte:fragment slot="header">{$t('fsReauth.title')}</svelte:fragment>
 
   <svelte:fragment slot="content">
-    <p class="max-w-lg text-sm leading-relaxed opacity-80">{$t('fsReauth.message')}</p>
+    <p class="max-w-lg text-sm leading-relaxed text-muted">{$t('fsReauth.message')}</p>
 
     <ul class="mt-4 flex max-w-lg flex-col gap-2">
       {#each targets as target (target.id)}
         <li class="flex items-center justify-between gap-4 rounded border border-current/20 p-2">
           <div class="min-w-0">
             <div class="text-sm">{$t(target.labelKey)}</div>
-            <div class="truncate text-xs opacity-60" title={target.path}>{target.path}</div>
+            <div class="truncate text-xs text-muted" title={target.path}>{target.path}</div>
           </div>
 
           {#if done.has(target.id)}
@@ -65,7 +65,7 @@
             </span>
           {:else}
             <button
-              class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded border border-current/30 px-2 py-1 text-xs hover-soft disabled:opacity-50"
+              class="settings-btn whitespace-nowrap"
               disabled={!!busy}
               on:click={() => repick(target)}
             >
@@ -81,7 +81,7 @@
       <p class="mt-3 max-w-lg text-xs" style="color:var(--danger-color);">{error}</p>
     {/if}
 
-    <p class="mt-4 max-w-lg text-xs opacity-50 leading-relaxed">{$t('fsReauth.note')}</p>
+    <p class="mt-4 max-w-lg text-xs text-muted leading-relaxed">{$t('fsReauth.note')}</p>
   </svelte:fragment>
 
   <div class="flex grow justify-end" slot="footer">

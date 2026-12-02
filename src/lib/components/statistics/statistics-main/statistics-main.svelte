@@ -80,41 +80,41 @@
 </script>
 
 {#if summary}
-  <div class="my-4 opacity-80">
+  <div class="my-4 text-muted">
     {$t('stats.main.header', { range: statisticsDateRangeLabel })}
   </div>
 
   <!-- Hero 4 cards -->
   <div class="grid grid-cols-2 md:grid-cols-4 gap-3 my-4">
     <div class="rounded border border-current/30 p-4">
-      <div class="text-xs opacity-70">{$t('stats.main.totalTime')}</div>
+      <div class="text-xs text-muted">{$t('stats.main.totalTime')}</div>
       <div class="text-2xl font-medium tabular-nums">
         {formatHours(summary.totalSeconds)}
       </div>
-      <div class="text-[11px] opacity-50 mt-1">
+      <div class="text-caption text-muted mt-1">
         {secondsToMinutes(summary.totalSeconds)} {$t('stats.summary.minutesPh')}
       </div>
     </div>
     <div class="rounded border border-current/30 p-4">
-      <div class="text-xs opacity-70">{$t('stats.main.readDays')}</div>
+      <div class="text-xs text-muted">{$t('stats.main.readDays')}</div>
       <div class="text-2xl font-medium tabular-nums">{summary.activeDays}</div>
       {#if summary.longestStreak}
-        <div class="text-[11px] opacity-50 mt-1">
+        <div class="text-caption text-muted mt-1">
           {$t('stats.main.longestStreakLabel', { n: summary.longestStreak.length })}
         </div>
       {/if}
     </div>
     <div class="rounded border border-current/30 p-4">
-      <div class="text-xs opacity-70">{$t('stats.main.totalChars')}</div>
+      <div class="text-xs text-muted">{$t('stats.main.totalChars')}</div>
       <div class="text-2xl font-medium tabular-nums">
         {summary.totalChars.toLocaleString()}
       </div>
     </div>
     <div class="rounded border border-current/30 p-4">
-      <div class="text-xs opacity-70">{$t('stats.main.completedBooks')}</div>
+      <div class="text-xs text-muted">{$t('stats.main.completedBooks')}</div>
       <div class="text-2xl font-medium tabular-nums">{summary.completedBooks}</div>
       {#if summary.topBooks.length}
-        <div class="text-[11px] opacity-50 mt-1">
+        <div class="text-caption text-muted mt-1">
           {$t('stats.main.hasBooks', { n: summary.topBooks.length })}
         </div>
       {/if}
@@ -123,20 +123,20 @@
 
   <!-- DOW × hour heatmap -->
   <section class="my-6">
-    <h3 class="text-lg mb-2">{$t('stats.main.dowHour')}</h3>
+    <h3 class="text-heading font-semibold mb-2">{$t('stats.main.dowHour')}</h3>
     {#if summary.sessionStats}
       <div class="overflow-x-auto">
         <div class="grid" style="grid-template-columns: 1.5rem repeat(24, minmax(0.9rem, 1fr));">
           <!-- Column headers: hour of day (show 0/6/12/18) -->
           <div></div>
           {#each Array(24) as _, h}
-            <div class="text-[10px] opacity-50 text-center">
+            <div class="text-caption text-muted text-center">
               {h % 6 === 0 ? h : ''}
             </div>
           {/each}
           <!-- 7 rows: day of week -->
           {#each DOW_LABELS as label, dow (label)}
-            <div class="text-[11px] opacity-60 text-right pr-1 leading-4">{label}</div>
+            <div class="text-caption text-muted text-right pr-1 leading-4 overflow-hidden">{label}</div>
             {#each summary.sessionStats.dowHourMatrix[dow] as sec, hour (dow + '-' + hour)}
               <div
                 class="h-4 rounded-sm border border-current/10"
@@ -147,7 +147,7 @@
           {/each}
         </div>
       </div>
-      <div class="text-[11px] opacity-60 mt-2">
+      <div class="text-caption text-muted mt-2">
         {$t('stats.main.sessionSummary', {
           count: summary.sessionStats.count,
           median: formatDuration(summary.sessionStats.medianSeconds),
@@ -156,7 +156,7 @@
         })}
       </div>
     {:else}
-      <div class="opacity-60 text-sm py-4">
+      <div class="text-muted text-sm py-4">
         {$t('stats.main.dowHourEmpty')}
       </div>
     {/if}
@@ -165,7 +165,7 @@
   <!-- Monthly bars (only show when spanning > 1 month) -->
   {#if summary.monthly.length > 1}
     <section class="my-6">
-      <h3 class="text-lg mb-2">{$t('stats.main.monthly')}</h3>
+      <h3 class="text-heading font-semibold mb-2">{$t('stats.main.monthly')}</h3>
       <div class="flex items-end gap-1 h-24">
         {#each summary.monthly as m (m.key)}
           <div class="flex-1 flex flex-col items-center gap-1 min-w-0">
@@ -174,7 +174,7 @@
               style="height:{(m.seconds / monthlyMax) * 100}%;min-height:2px;background:var(--accent-color, #4a90e2);opacity:.55"
               title={tImmediate('stats.main.monthlyTooltip', { key: m.key, duration: formatDuration(m.seconds), days: m.activeDays })}
             ></div>
-            <div class="text-[10px] opacity-60 truncate w-full text-center">
+            <div class="text-caption text-muted truncate w-full text-center">
               {m.label}
             </div>
           </div>
@@ -186,15 +186,15 @@
   <!-- Top books -->
   {#if summary.topBooks.length}
     <section class="my-6">
-      <h3 class="text-lg mb-2">{$t('stats.main.topBooks')}</h3>
+      <h3 class="text-heading font-semibold mb-2">{$t('stats.main.topBooks')}</h3>
       <div class="flex flex-col gap-1">
         {#each summary.topBooks as book, i (book.title)}
           <div
             class="grid grid-cols-[2rem_1fr_auto] gap-3 items-center text-sm py-1 border-b border-current/20"
           >
-            <div class="opacity-60 tabular-nums">#{i + 1}</div>
+            <div class="text-muted tabular-nums">#{i + 1}</div>
             <div class="truncate" title={book.title}>{book.title}</div>
-            <div class="opacity-80 tabular-nums text-right">
+            <div class="text-muted tabular-nums text-right">
               {$t('stats.main.topBookMeta', { duration: formatDuration(book.seconds), days: book.days })}
             </div>
           </div>
@@ -207,30 +207,30 @@
     <section class="my-6 grid grid-cols-1 md:grid-cols-3 gap-3">
       {#if summary.longestStreak}
         <div class="rounded border border-current/30 p-4">
-          <div class="text-xs opacity-70">{$t('stats.main.longestStreak')}</div>
-          <div class="text-xl font-medium tabular-nums">
+          <div class="text-xs text-muted">{$t('stats.main.longestStreak')}</div>
+          <div class="text-heading font-semibold tabular-nums">
             {$t('stats.main.longestStreakLabel', { n: summary.longestStreak.length })}
           </div>
-          <div class="text-[11px] opacity-50 mt-1">
+          <div class="text-caption text-muted mt-1">
             {summary.longestStreak.startDateKey} → {summary.longestStreak.endDateKey}
           </div>
         </div>
       {/if}
       {#if summary.bestDay}
         <div class="rounded border border-current/30 p-4">
-          <div class="text-xs opacity-70">{$t('stats.main.bestDay')}</div>
-          <div class="text-xl font-medium tabular-nums">
+          <div class="text-xs text-muted">{$t('stats.main.bestDay')}</div>
+          <div class="text-heading font-semibold tabular-nums">
             {formatDuration(summary.bestDay.seconds)}
           </div>
-          <div class="text-[11px] opacity-50 mt-1">{summary.bestDay.dateKey}</div>
+          <div class="text-caption text-muted mt-1">{summary.bestDay.dateKey}</div>
         </div>
       {/if}
       {#if summary.firstDay}
         <div class="rounded border border-current/30 p-4">
-          <div class="text-xs opacity-70">{$t('stats.main.firstDay')}</div>
-          <div class="text-xl font-medium">{summary.firstDay.dateKey}</div>
+          <div class="text-xs text-muted">{$t('stats.main.firstDay')}</div>
+          <div class="text-heading font-semibold">{summary.firstDay.dateKey}</div>
           {#if summary.firstDay.titles.length}
-            <div class="text-[11px] opacity-50 mt-1 truncate" title={summary.firstDay.titles.join(', ')}>
+            <div class="text-caption text-muted mt-1 truncate" title={summary.firstDay.titles.join(', ')}>
               {summary.firstDay.titles.join(' · ')}
             </div>
           {/if}

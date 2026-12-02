@@ -101,6 +101,7 @@
     // The light/dark split reuses the same luminance test the format colours
     // use, so a custom theme is classified the same way.
     const darkPage = stopsForBackground(theme.backgroundColor) === FORMAT_STOPS_DARK;
+    setVar('--control-scheme', darkPage ? 'dark' : 'light');
     const slotStyles = highlightSlotStyles({
       mode: $highlightPalette$,
       custom: $highlightCustomColors$.split(','),

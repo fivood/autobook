@@ -520,7 +520,6 @@
                 title={$t('theme.export')}
                 class="settings-btn m-1"
                 disabled={!Object.keys($customThemes$).length}
-                class:opacity-40={!Object.keys($customThemes$).length}
                 on:click={exportCustomThemes}
               >
                 <Fa icon={faFileArrowUp} class="mx-2" />
@@ -595,7 +594,7 @@
                   value={customSlotColors[i]}
                   on:input={(ev) => setCustomSlotColor(i, ev.currentTarget.value)}
                 />
-                <span class="text-xs opacity-60">{slot}</span>
+                <span class="text-xs text-muted">{slot}</span>
               </label>
             {/each}
           </div>
@@ -657,7 +656,7 @@
       tooltip={$t('settings.tip.resetUi')}
     >
       <button
-        class="settings-btn settings-btn-danger m-1"
+        class="settings-btn settings-btn-danger"
         on:click={resetUiSettings}
       >
         {$t('settings.button.resetAndReload')}
@@ -716,7 +715,7 @@
     <SettingsSectionHeader title={$t('settings.section.diagnostics')} hint={$t('settings.section.diagnosticsHint')} />
     <SettingsItemGroup title={$t('settings.item.diagnosticLog')} tooltip={$t('settings.tip.diagnosticLog')}>
       <button
-        class="settings-btn m-1"
+        class="settings-btn"
         on:click={() =>
           dialogManager.dialogs$.next([
             {

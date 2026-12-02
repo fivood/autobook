@@ -146,7 +146,7 @@
       type="text"
       bind:value={tokenInput}
       placeholder={$t('sync.tokenPlaceholder')}
-      class="flex-1 rounded border-2 border-current/40 bg-transparent px-2 py-1 text-sm font-mono"
+      class="settings-input flex-1 font-mono"
     />
     <button
       class="settings-btn"
@@ -165,7 +165,7 @@
       disabled={!tokenInput}
     >
       {#if copied}
-        <Fa icon={faCheck} class="text-green-600" />
+        <Fa icon={faCheck} />
       {:else}
         <Fa icon={faCopy} />
       {/if}
@@ -203,6 +203,6 @@
   {/if}
 
   {#if message}
-    <p class="text-xs opacity-70">{message}</p>
+    <p class="text-xs text-muted">{message}</p>
   {/if}
 </div>

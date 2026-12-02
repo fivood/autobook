@@ -21,18 +21,18 @@
 
 <SettingsSectionHeader title={$t('settings.section.updates')} />
 <SettingsItemGroup title={$t('settings.currentVersion')}>
-  <p class="m-1 text-heading font-medium">v{appVersion}</p>
+  <p class="text-heading font-medium">v{appVersion}</p>
 </SettingsItemGroup>
 {#if isTauri()}
   <SettingsItemGroup title={$t('menu.checkUpdate.label')}>
-    <button class="settings-btn m-1" disabled={$checkingUpdate$} on:click={manualCheckUpdate}>
+    <button class="settings-btn" disabled={$checkingUpdate$} on:click={manualCheckUpdate}>
       {$checkingUpdate$ ? $t('update.checking') : $t('menu.checkUpdate.title')}
       <Ripple />
     </button>
   </SettingsItemGroup>
 {/if}
 <SettingsItemGroup title={$t('menu.changelog.label')}>
-  <a class="settings-btn m-1" href="{pagePath}/changelog">
+  <a class="settings-btn" href="{pagePath}/changelog">
     {$t('menu.changelog.title')}
     <Ripple />
   </a>

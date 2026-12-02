@@ -421,7 +421,7 @@
     z-index: 40;
     width: 280px;
     padding: 0.75rem 0.9rem;
-    font-size: 0.875rem;
+    font-size: var(--fs-body);
     pointer-events: none;
     animation: popoverIn 0.12s ease-out;
   }
@@ -437,7 +437,7 @@
   }
   .detail-title {
     font-weight: 600;
-    font-size: 0.88rem;
+    font-size: var(--fs-body);
     line-height: 1.35;
     margin-bottom: 0.5rem;
     overflow: hidden;
@@ -453,8 +453,8 @@
     align-items: baseline;
   }
   .detail-grid > span:nth-child(odd) {
-    opacity: 0.55;
-    font-size: 0.7rem;
+    color: var(--menu-muted);
+    font-size: var(--fs-caption);
   }
   @media (hover: none) {
     /* Touch devices have no real hover — suppress to avoid stuck popovers

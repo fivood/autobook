@@ -302,7 +302,7 @@
           {/each}
         {/if}
       </div>
-      <hr />
+      <hr class="border-current/20" />
       <div class="grid grid-cols-[max-content,auto] gap-x-4 gap-y-2">
         {#if statistic.id === '累计'}
           <div class="mt-3">{$t('tracker.startDate')}</div>
@@ -434,18 +434,16 @@
           <div class="flex justify-between mt-3">
             <button
               title={currentTrackingHistoryIndex === 0 ? '' : $t('tracker.prevPage')}
+              class="btn-icon"
               disabled={currentTrackingHistoryIndex === 0}
-              class:opacity-50={currentTrackingHistoryIndex === 0}
-              class:cursor-not-allowed={currentTrackingHistoryIndex === 0}
               on:click={() => (trackingHistoryIndex -= 1)}
             >
               <Fa icon={faChevronLeft} />
             </button>
             <button
               title={hasNextPage ? $t('tracker.nextPage') : ''}
+              class="btn-icon"
               disabled={!hasNextPage}
-              class:opacity-50={!hasNextPage}
-              class:cursor-not-allowed={!hasNextPage}
               on:click={() => (trackingHistoryIndex += 1)}
             >
               <Fa icon={faChevronRight} />

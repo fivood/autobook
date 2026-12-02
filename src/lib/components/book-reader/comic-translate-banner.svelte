@@ -80,20 +80,22 @@
     background: var(--menu-background);
     color: var(--menu-foreground);
     box-shadow: 0 6px 16px rgba(0, 0, 0, 0.25);
-    font-size: 0.85rem;
+    font-size: var(--fs-body);
   }
   :global(.ico) { font-size: 1rem; opacity: 0.9; }
   .text { flex: 1; min-width: 0; }
   .title { font-weight: 600; }
-  .meta { font-size: 0.72rem; opacity: 0.75; margin-top: 0.15rem; }
+  .meta { font-size: var(--fs-caption); color: var(--menu-muted); margin-top: 0.15rem; }
   .btn {
-    border: 1px solid rgba(255, 255, 255, 0.25);
-    border-radius: 0.35rem;
-    padding: 0.3rem 0.7rem;
-    font-size: 0.78rem;
-    background: rgba(255, 255, 255, 0.05);
+    min-height: var(--ctl-h-sm);
+    border: 1px solid color-mix(in srgb, currentColor 28%, transparent);
+    border-radius: var(--radius-ctl);
+    padding: 0 0.7rem;
+    font-size: var(--fs-secondary);
+    white-space: nowrap;
+    background: color-mix(in srgb, currentColor 5%, transparent);
     color: inherit;
   }
-  .btn.primary { background: rgba(255, 255, 255, 0.18); }
-  .btn.ghost { background: transparent; border-color: transparent; opacity: 0.7; padding: 0.3rem 0.5rem; }
+  .btn.primary { background: color-mix(in srgb, currentColor 18%, transparent); }
+  .btn.ghost { background: transparent; border-color: transparent; opacity: 0.7; padding: 0 0.5rem; }
 </style>

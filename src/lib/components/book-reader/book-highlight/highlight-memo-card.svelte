@@ -65,15 +65,15 @@
     background: var(--menu-background);
     color: var(--menu-foreground);
     box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
-    font-size: 0.8rem;
+    font-size: var(--fs-secondary);
     line-height: 1.5;
     /* Never intercept the click that opens the edit menu underneath. */
     pointer-events: none;
   }
   .memo-label {
-    font-size: 0.65rem;
+    font-size: var(--fs-caption);
     letter-spacing: 0.04em;
-    opacity: 0.6;
+    color: var(--menu-muted);
     margin-bottom: 0.15rem;
   }
   .memo-body {
@@ -91,6 +91,6 @@
     border-radius: 999px;
     border: 1px solid currentColor;
     opacity: 0.7;
-    font-size: 0.65rem;
+    font-size: var(--fs-caption);
   }
 </style>

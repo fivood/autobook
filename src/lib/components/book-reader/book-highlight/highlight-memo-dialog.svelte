@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { buttonClasses, inputClasses, primaryButtonClasses } from '$lib/css-classes';
   import { createEventDispatcher, onMount } from 'svelte';
   import { t } from '$lib/i18n';
 
@@ -61,7 +62,7 @@
     <textarea
       bind:this={textareaEl}
       bind:value
-      class="w-full rounded border border-current/20 bg-transparent p-2 text-sm"
+      class={inputClasses}
       style="min-height:6rem;resize:vertical;"
       placeholder={$t('highlight.memo.placeholder')}
       on:keydown={handleKeydown}
@@ -69,20 +70,19 @@
     <input
       type="text"
       bind:value={tagsInput}
-      class="mt-2 w-full rounded border border-current/20 bg-transparent px-2 py-1.5 text-sm"
+      class="{inputClasses} mt-2"
       placeholder={$t('highlight.memo.tagsPlaceholder')}
       on:keydown={handleKeydown}
     />
     <div class="mt-3 flex justify-end gap-2">
       <button
         type="button"
-        class="rounded px-4 py-1.5 text-sm opacity-70 hover:opacity-100"
+        class={buttonClasses}
         on:click={() => dispatch('cancel')}
       >{$t('dialog.cancel')}</button>
       <button
         type="button"
-        class="rounded px-4 py-1.5 text-sm font-medium"
-        style="background:var(--menu-background);color:var(--menu-foreground);"
+        class={primaryButtonClasses}
         on:click={commit}
       >{$t('highlight.memo.save')}</button>
     </div>
