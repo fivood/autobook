@@ -211,6 +211,19 @@ export function towardContrast(color: string, bg: string, target = 4.5): string 
 }
 
 /**
+ * The theme's accent, adjusted until Chromium keeps the slider track
+ * in the page's own light or dark set.
+ *
+ * Below 3:1 between `accent-color` and the track, Chromium ignores
+ * `color-scheme` and paints the opposite track: white on the dark and black
+ * themes, near-black on ecru and water. The two track colours are WebView2's
+ * own, measured off a screenshot; 3.1 leaves room for rounding.
+ */
+export function controlAccent(accent: string, darkPage: boolean): string {
+  return towardContrast(accent, darkPage ? '#3b3b3b' : '#efefef', 3.1);
+}
+
+/**
  * The faintest version of `fg` that still reads at `target` on `bg` — the
  * colour for secondary text.
  *

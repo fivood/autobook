@@ -609,10 +609,11 @@ a:visited {
 }
 
 // Native controls take the theme's accent (+layout sets --accent-color per
-// theme) instead of the browser's default blue.
+// theme) instead of the browser's default blue, contrast-adjusted so a
+// slider's track keeps the page's light/dark set: see controlAccent.
 input[type='range'],
 progress {
-  accent-color: var(--accent-color, #5f7e7b);
+  accent-color: var(--control-accent, #5f7e7b);
 }
 // What the browser draws itself (calendar glyph, number spinner, slider track,
 // empty checkbox) comes in a light and a dark set; +layout picks one per theme.

@@ -36,6 +36,7 @@
   // site shows err.message, so translating it here covers all of them.
   setAiTimeoutText((label, seconds) => tImmediate('ai.timeout', { label, seconds }));
   import {
+    controlAccent,
     FORMAT_HUE,
     FORMAT_SATURATION_SCALE,
     FORMAT_STOPS_DARK,
@@ -102,6 +103,7 @@
     // use, so a custom theme is classified the same way.
     const darkPage = stopsForBackground(theme.backgroundColor) === FORMAT_STOPS_DARK;
     setVar('--control-scheme', darkPage ? 'dark' : 'light');
+    setVar('--control-accent', controlAccent(selected, darkPage));
     const slotStyles = highlightSlotStyles({
       mode: $highlightPalette$,
       custom: $highlightCustomColors$.split(','),

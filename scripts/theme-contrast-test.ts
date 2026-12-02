@@ -15,8 +15,11 @@ import test from 'node:test';
 
 import {
   contrastRatio,
+  controlAccent,
+  FORMAT_STOPS_DARK,
   mutedText,
   readableOn,
+  stopsForBackground,
   towardContrast
 } from '../src/lib/data/format-color.ts';
 import { availableThemes } from '../src/lib/data/theme-option.ts';
@@ -59,6 +62,15 @@ test('text on a selected button reads on every theme', () => {
     const text = readableOn(t.buttonSelectedColor, [t.menuFontColor, '#ffffff', '#111111']);
     const ratio = contrastRatio(text, t.buttonSelectedColor) ?? 0;
     assert.ok(ratio >= 4.5, `${name}: ${ratio.toFixed(2)}`);
+  }
+});
+
+test('no theme makes Chromium flip the slider track', () => {
+  for (const [name, t] of themes) {
+    const dark = stopsForBackground(t.backgroundColor) === FORMAT_STOPS_DARK;
+    const accent = controlAccent(t.buttonSelectedColor, dark);
+    const ratio = contrastRatio(accent, dark ? '#3b3b3b' : '#efefef') ?? 0;
+    assert.ok(ratio >= 3, `${name}: ${ratio.toFixed(2)}`);
   }
 });
 
