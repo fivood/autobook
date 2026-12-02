@@ -162,7 +162,8 @@
     {/if}
   </section>
 
-  <!-- Monthly bars (only show when spanning > 1 month) -->
+  <!-- Monthly bars (only show when spanning > 1 month). Heights in rem: in an
+       items-end row a % resolves against nothing (see statistics-year). -->
   {#if summary.monthly.length > 1}
     <section class="my-6">
       <h3 class="text-heading font-semibold mb-2">{$t('stats.main.monthly')}</h3>
@@ -171,7 +172,7 @@
           <div class="flex-1 flex flex-col items-center gap-1 min-w-0">
             <div
               class="w-full rounded-t"
-              style="height:{(m.seconds / monthlyMax) * 100}%;min-height:2px;background:var(--accent-color, #4a90e2);opacity:.55"
+              style="height:{((m.seconds / monthlyMax) * 4.5).toFixed(2)}rem;min-height:2px;background:var(--accent-color, #4a90e2);opacity:.55"
               title={tImmediate('stats.main.monthlyTooltip', { key: m.key, duration: formatDuration(m.seconds), days: m.activeDays })}
             ></div>
             <div class="text-caption text-muted truncate w-full text-center">

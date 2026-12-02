@@ -73,7 +73,8 @@ export interface PeriodSummary {
   completedBooks: number;
   /** One entry per month spanned by the period. If the period spans
    * exactly one calendar year we get 12 entries; a rolling week we
-   * get 1–2 (whichever months the week overlaps). */
+   * get 1–2 (whichever months the week overlaps). Periods over 36 months
+   * drop the empty months before the first reading. */
   monthly: MonthlyBar[];
   topBooks: TopBook[];
   longestStreak: StreakInfo | null;
@@ -237,8 +238,16 @@ export function computePeriodSummary(input: PeriodInput): PeriodSummary {
     }
   }
 
+  // The 全部 preset starts at 2000-01-01, a sentinel rather than a date: that is
+  // 300+ columns whose gaps alone filled the row, leaving every bar 0px wide.
+  // Past 36 months, start at the first month that has reading in it.
+  // With none, findIndex's -1 leaves one month and the chart hides itself.
+  let monthKeys = [...iterMonths(startDateKey, endDateKey)];
+  if (monthKeys.length > 36) {
+    monthKeys = monthKeys.slice(monthKeys.findIndex((k) => monthlyMap.get(k)?.seconds));
+  }
   const monthly: MonthlyBar[] = [];
-  for (const k of iterMonths(startDateKey, endDateKey)) {
+  for (const k of monthKeys) {
     monthly.push(
       monthlyMap.get(k) || {
         key: k,
@@ -249,9 +258,8 @@ export function computePeriodSummary(input: PeriodInput): PeriodSummary {
       }
     );
   }
-  // Cap ridiculously wide "全部" ranges — beyond 36 bars readability
-  // dies. If we spill, aggregate quarters instead. Rare enough not to
-  // do now; leave as TODO for the ALL preset if users complain.
+  // Still one bar per month after that, so a decade of reading gets thin bars.
+  // Aggregate quarters if users complain.
 
   const monthActive = new Map<string, Set<string>>();
   const activeDayKeys: string[] = [];
