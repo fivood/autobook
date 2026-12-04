@@ -846,7 +846,7 @@ export default {
   'settings.item.statsOnComplete': 'Open the timer panel on finish',
 
   'settings.tip.fontWeight': 'Weight; leave blank for default',
-  'settings.tip.paraIndent': 'First-line indent (rem)',
+  'settings.tip.paraIndent': 'First-line indent (rem); 0 keeps the indent the book sets',
   'settings.tip.paraSpacingMode': 'Switch to manual to specify a spacing value',
   'settings.tip.paraSpacing': 'Paragraph spacing (rem)',
   'settings.tip.justify': 'Justify paragraph text',
@@ -1153,7 +1153,7 @@ export default {
   'settings.tip.customReadingPointPause': 'When on, picking where you are pauses and resumes the timer',
   'settings.tip.keepAwake': 'When on, requests WakeLock to keep the screen from dimming or locking',
   'settings.tip.confirmClose': 'When on, confirms before closing/reloading the reader tab if there are unsaved changes',
-  'settings.tip.preferReaderStyle': 'When on, adds !important to margin/alignment rules so they win against in-book styles',
+  'settings.tip.preferReaderStyle': 'When on, font, margins, alignment and first-line indent follow the reader settings; when off, the book styles show',
   'settings.value.blur.all': 'All',
   'settings.value.blur.cover': 'Non-cover',
   'settings.value.blur.none': 'None',

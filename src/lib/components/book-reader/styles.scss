@@ -243,7 +243,9 @@
       font-family: inherit !important;
     }
 
-    &.ttu-indent-manual :global(p) {
+    // 「优先阅读器样式」 means the reader decides, so an indent of 0 is no
+    // indent here, not "whatever the book says".
+    :global(p) {
       text-indent: var(--book-content-text-intendation, 0rem) !important;
     }
 

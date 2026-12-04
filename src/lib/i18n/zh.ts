@@ -885,7 +885,7 @@ export default {
   // Short tooltips (one-liners). Long documentation tooltips (TTS
   // engine picker, custom HTTP TTS) stay Chinese by design.
   'settings.tip.fontWeight': '设置字重，留空使用默认',
-  'settings.tip.paraIndent': '段落首行缩进（rem）',
+  'settings.tip.paraIndent': '段落首行缩进（rem），0 表示按书里的缩进',
   'settings.tip.paraSpacingMode': '切到手动模式可指定段落间距值',
   'settings.tip.paraSpacing': '段落间距（rem）',
   'settings.tip.justify': '开启后两端对齐段落文字',
@@ -1195,7 +1195,7 @@ export default {
   'settings.tip.customReadingPointPause': '开启后，点选阅读位置时计时会自动暂停 / 恢复',
   'settings.tip.keepAwake': '开启后请求屏幕常亮（WakeLock），防止屏幕变暗或锁屏',
   'settings.tip.confirmClose': '开启后，存在未保存改动时关闭/刷新阅读器标签前会确认',
-  'settings.tip.preferReaderStyle': '开启后，对边距/对齐等规则添加 !important，与书内样式冲突时更易生效',
+  'settings.tip.preferReaderStyle': '开启后字体、边距、对齐、首行缩进都以阅读器设置为准；关闭时按书里的样式显示',
   'settings.value.blur.all': '全部',
   'settings.value.blur.cover': '封面外',
   'settings.value.blur.none': '不模糊',

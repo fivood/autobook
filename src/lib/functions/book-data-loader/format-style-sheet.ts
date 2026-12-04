@@ -61,7 +61,7 @@ export default function formatStyleSheet(bookData: BooksDbBookData, parentSelect
     const newDeclarations: Record<string, string> = {};
 
     // text-indent stays: the reader's own indent only overrides it once the
-    // user sets one (`ttu-indent-manual`), as Calibre shows the book's.
+    // user sets one (`ttu-indent-manual`) or turns on 「优先阅读器样式」.
     rule.declarations = rule.declarations.filter((d) => !/line-height$/.test(d.property));
 
     const lineBreakFormatter = new LineBreakFormatter(rule.declarations, newDeclarations);

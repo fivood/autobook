@@ -850,7 +850,7 @@ export default {
   'settings.item.statsOnComplete': '読了時に計測パネルを開く',
 
   'settings.tip.fontWeight': 'ウェイトを設定、空欄でデフォルト',
-  'settings.tip.paraIndent': '段落先頭字下げ（rem）',
+  'settings.tip.paraIndent': '段落先頭字下げ（rem）。0 なら本の字下げのまま',
   'settings.tip.paraSpacingMode': '手動モードに切り替えると間隔値を指定できます',
   'settings.tip.paraSpacing': '段落間隔（rem）',
   'settings.tip.justify': '段落テキストを両端揃えに',
@@ -1157,7 +1157,7 @@ export default {
   'settings.tip.customReadingPointPause': 'オン時、読書位置の指定中は計測が自動で一時停止 / 再開',
   'settings.tip.keepAwake': 'オン時、WakeLock を要求して画面の減光やロックを防止',
   'settings.tip.confirmClose': 'オン時、未保存の変更があるとリーダータブを閉じる/更新する前に確認',
-  'settings.tip.preferReaderStyle': 'オン時、余白/揃えなどのルールに !important を付加。本内スタイルと競合しても優先',
+  'settings.tip.preferReaderStyle': 'オンでフォント・余白・揃え・字下げをリーダーの設定に合わせる。オフなら本のスタイルで表示',
   'settings.value.blur.all': 'すべて',
   'settings.value.blur.cover': '表紙以外',
   'settings.value.blur.none': 'ぼかさない',
