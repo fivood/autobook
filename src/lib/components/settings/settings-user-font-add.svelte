@@ -2,9 +2,9 @@
   import { inputClasses } from '$lib/css-classes';
   import { reservedFontNames } from '$lib/data/fonts';
   import { userFonts$ } from '$lib/data/store';
-  import { dummyFn } from '$lib/functions/utils';
   import { faFloppyDisk } from '@fortawesome/free-solid-svg-icons';
   import Fa from 'svelte-fa';
+  import { t, tImmediate } from '$lib/i18n';
 
   export let isLoading: boolean;
   export let fontCache: Cache;
@@ -35,7 +35,7 @@
         file.name.endsWith('.otf')
       )
     ) {
-      currentError = '仅支持 woff2、woff、ttf 和 otf 字体';
+      currentError = tImmediate('fonts.unsupported');
       resetFileElement();
       return;
     }
@@ -44,11 +44,11 @@
       reservedFontNames.has(fontName) ||
       $userFonts$.find((userFont) => userFont.fileName === file.name || userFont.name === fontName)
     ) {
-      currentError = '已存在该名称的字体文件';
+      currentError = tImmediate('fonts.exists');
       resetFileElement();
       return;
     } else if (!fontName) {
-      currentError = '请输入字体名称以继续';
+      currentError = tImmediate('fonts.nameRequired');
     }
 
     fontFile = file;
@@ -90,9 +90,9 @@
 </script>
 
 <div class="flex flex-col min-w-[15rem] md:min-w-[20rem]">
-  <span>字体名称</span>
+  <span>{$t('fonts.name')}</span>
   <input
-    class="mt-2"
+    class={inputClasses}
     type="text"
     bind:value={fontName}
     on:blur={() => {
@@ -102,15 +102,15 @@
         reservedFontNames.has(fontName) ||
         $userFonts$.find((userFont) => userFont.name === fontName)
       ) {
-        currentError = '已存在该名称的字体文件';
+        currentError = tImmediate('fonts.exists');
       } else if (!!fontFile && !fontName) {
-        currentError = '请输入字体名称以继续';
+        currentError = tImmediate('fonts.nameRequired');
       }
     }}
   />
-  <div class:invisible={currentError === 'no error'} class="my-2 text-red-500">{currentError}</div>
+  <div class:invisible={currentError === 'no error'} class="my-2 text-danger">{currentError}</div>
   <div class="flex items-center just justify-between">
-    <label class={`${inputClasses} w-40 text-center py-2 hover:opacity-25 mr-2`}>
+    <label class="settings-btn">
       <input
         type="file"
         accept=".woff2,.woff,.ttf,.otf,application/font-woff2,application/font-woff,application/font-ttf,application/font-otf,font/woff2,font/woff,font/ttf,font/otf,font/opentype,font/truetype"
@@ -118,22 +118,16 @@
         bind:this={fileElement}
         on:change={handleFileChange}
       />
-      {fontFile ? '已选择文件' : '选择文件 (然后点击保存)'}
+      {fontFile ? $t('fonts.fileChosen') : $t('fonts.chooseFile')}
     </label>
-    <div
-      tabindex="0"
-      role="button"
-      title={canSave ? '保存' : '选择文件并输入字体名称以保存'}
-      class:text-gray-500={!canSave}
-      class:cursor-not-allowed={!canSave}
-      on:click={() => {
-        if (canSave) {
-          addFont();
-        }
-      }}
-      on:keyup={dummyFn}
+    <button
+      type="button"
+      class="btn-icon text-lg"
+      title={canSave ? $t('theme.save') : $t('fonts.saveHint')}
+      disabled={!canSave}
+      on:click={addFont}
     >
-      <Fa class="text-xl mx-2" icon={faFloppyDisk} />
-    </div>
+      <Fa icon={faFloppyDisk} />
+    </button>
   </div>
 </div>

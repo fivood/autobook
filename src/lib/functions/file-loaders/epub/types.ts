@@ -21,6 +21,11 @@ export interface EpubSpineItemRef {
   '@_idref': string;
 }
 
+export interface EpubGuideReference {
+  '@_type'?: string;
+  '@_href'?: string;
+}
+
 export interface EpubContent {
   package: {
     metadata: {
@@ -42,6 +47,7 @@ export interface EpubContent {
     spine: {
       itemref: EpubSpineItemRef[];
     };
+    guide?: { reference?: EpubGuideReference | EpubGuideReference[] };
   };
 }
 
@@ -66,6 +72,7 @@ export interface EpubOPFContent {
     'opf:spine': {
       'opf:itemref': EpubSpineItemRef[];
     };
+    'opf:guide'?: { 'opf:reference'?: EpubGuideReference | EpubGuideReference[] };
   };
 }
 
