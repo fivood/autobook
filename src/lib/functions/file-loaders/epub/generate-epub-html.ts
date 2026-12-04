@@ -14,6 +14,7 @@ import { importHTMLFixMode$, restrictImportFixToAnchor$ } from '$lib/data/store'
 import { ImportHTMLFixMode } from '$lib/data/import-html-fix-mode';
 import { getCharacterCount } from '$lib/functions/get-character-count';
 import { getParagraphNodes } from '../../../components/book-reader/get-paragraph-nodes';
+import { leadingFrontMatter, probeElement } from '../front-matter';
 import path from 'path-browserify';
 
 export const prependValue = 'ttu-';
@@ -121,7 +122,7 @@ export default function generateEpubHtml(
   const spineItemRef = isOPFType(contents)
     ? contents['opf:package']['opf:spine']['opf:itemref']
     : contents.package.spine.itemref;
-  const itemRefs = Array.isArray(spineItemRef) ? spineItemRef : [spineItemRef];
+  let itemRefs = Array.isArray(spineItemRef) ? spineItemRef : [spineItemRef];
   const sectionData: Section[] = [];
   const result = document.createElement('div');
 
@@ -130,6 +131,15 @@ export default function generateEpubHtml(
 
   if (applyImportFixes && restrictImportFixToAnchor) {
     selfClosingContentTagsToFix.push('a');
+  }
+
+  // Manifest href → declared role. OPF 2 guide here, EPUB 3 landmarks below.
+  const roles = new Map<string, string>();
+  const guideRefs = isOPFType(contents)
+    ? contents['opf:package']['opf:guide']?.['opf:reference']
+    : contents.package.guide?.reference;
+  for (const ref of [guideRefs ?? []].flat()) {
+    if (ref['@_type'] && ref['@_href']) roles.set(fileOf(ref['@_href']), ref['@_type']);
   }
 
   if (tocData.type && tocData.content) {
@@ -151,6 +161,12 @@ export default function generateEpubHtml(
           return { reference: anchor.href, charactersWeight: 1, label: anchor.innerText };
         });
       }
+
+      parsedToc.querySelectorAll('nav[epub\\:type="landmarks"] a[href]').forEach((a) => {
+        const role = a.getAttribute('epub:type');
+        const href = path.join(path.dirname(navKey), fileOf(a.getAttribute('href')!));
+        if (role && !roles.has(href)) roles.set(href, role);
+      });
     } else {
       mainChapters = [...parsedToc.querySelectorAll('navPoint')].map((elm) => {
         const navLabel = elm.querySelector('navLabel text') as HTMLElement;
@@ -163,6 +179,25 @@ export default function generateEpubHtml(
         };
       });
     }
+  }
+
+  const hrefOf = (ref: { '@_idref': string }) =>
+    itemIdToHtmlRef[ref['@_idref']] ||
+    itemIdToHtmlRef[fallbackData.get(ref['@_idref']) || ''] ||
+    '';
+  const baseName = (href: string) => fileOf(href).split('/').pop() || '';
+  const front = leadingFrontMatter(itemRefs.length, (i) => {
+    const href = hrefOf(itemRefs[i]);
+    const name = baseName(href);
+    const body = parser.parseFromString((data[href] as string) || '', 'text/html').body;
+    const label = mainChapters.find((ch) => baseName(ch.reference) === name)?.label;
+    return probeElement(body, label, roles.get(href));
+  });
+
+  if (front) {
+    const dropped = new Set(itemRefs.slice(0, front).map((ref) => baseName(hrefOf(ref))));
+    itemRefs = itemRefs.slice(front);
+    mainChapters = mainChapters.filter((ch) => !dropped.has(baseName(ch.reference)));
   }
 
   if (mainChapters.length) {
@@ -379,6 +414,8 @@ function linkBookFiles(files: (BookFile & { el: HTMLElement })[]) {
     });
   });
 }
+
+const fileOf = (href: string) => href.split('#')[0];
 
 // Escape regex metacharacters in a literal path string. Book blob keys/paths
 // can contain periods, hyphens, brackets.

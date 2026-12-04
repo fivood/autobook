@@ -14,6 +14,7 @@ import type { Section } from '$lib/data/database/books-db/versions/books-db';
 import loadEpub from '$lib/functions/file-loaders/epub/load-epub';
 import { detectLanguage } from '$lib/functions/file-loaders/detect-language';
 import { tocLabels } from './mobi-toc-labels';
+import { leadingFrontMatter, probeElement } from '../front-matter';
 
 interface ParsedMobiImage {
   index: number;
@@ -41,6 +42,8 @@ interface ParsedMobi {
   /** KF8 flow 1+ resources (SVG image masks) referenced via
    * `kindle:flow:XXXX?mime=image/svg+xml`. */
   flow_resources?: ParsedFlowResource[];
+  /** KF8 stylesheet flows, scoped at render like an EPUB's. */
+  css?: string;
 }
 
 function base64ToBlob(b64: string, mime: string): Blob {
@@ -247,18 +250,18 @@ function splitIntoSections(html: string): { sectionedHtml: string; sections: Sec
   let totalChars = 0;
   const sections: Section[] = [];
   const sectionedParts: string[] = [];
+  // Read off the contents page before front matter (that page included) goes.
   const fromToc = tocLabels(parts);
-  parts.forEach((body, i) => {
+  const labels = parts.map((body, i) => {
+    const rawLabel = rustLabelRe.exec(body)?.[1] ?? headingLabelRe.exec(body)?.[2] ?? '';
+    return rawLabel.replace(/<[^>]*>/g, '').trim() || fromToc.get(i) || '';
+  });
+  const front = leadingFrontMatter(parts.length, (i) =>
+    probeElement(new DOMParser().parseFromString(parts[i], 'text/html').body, labels[i])
+  );
+  parts.slice(front).forEach((body, i) => {
     const id = `section-${i + 1}`;
-    let rawLabel = '';
-    const rustMatch = rustLabelRe.exec(body);
-    if (rustMatch) {
-      rawLabel = rustMatch[1];
-    } else {
-      const hm = headingLabelRe.exec(body);
-      rawLabel = hm ? hm[2] : '';
-    }
-    const label = rawLabel.replace(/<[^>]*>/g, '').trim() || fromToc.get(i) || id;
+    const label = labels[i + front] || id;
     const aidMatch = bodyAidRe.exec(body);
     if (aidMatch) {
       aidMap.set(aidMatch[1].toUpperCase(), i + 1);
@@ -361,7 +364,7 @@ async function nativeParse(file: File, lastBookModified: number): Promise<LoadDa
     // fallback here was a flat 'zh' — every Japanese AZW3 was read aloud by
     // the Chinese voice slot. Guess from the text like txt/md/epub do.
     language: detectLanguage(cleaned.slice(0, 40000).replace(/<[^>]*>/g, '')),
-    styleSheet: '.mobi-section, .mobi-section * { font-family: inherit !important; }',
+    styleSheet: `${parsed.css || ''}\n.mobi-section, .mobi-section * { font-family: inherit !important; }`,
     elementHtml: sectionedHtml,
     blobs,
     coverImage,

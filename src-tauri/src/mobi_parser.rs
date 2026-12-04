@@ -53,6 +53,9 @@ pub struct ParsedMobi {
     /// `kindle:flow:XXXX?mime=image/svg+xml`. Empty for MOBI6.
     #[serde(default)]
     pub flow_resources: Vec<ParsedFlowResource>,
+    /// KF8 stylesheet flows, concatenated. Empty for MOBI6.
+    #[serde(default)]
+    pub css: String,
 }
 
 fn replacement_char_ratio(s: &str) -> f32 {
@@ -803,5 +806,6 @@ fn parse_mobi_inner(bytes: &[u8]) -> Result<ParsedMobi, String> {
         // MOBI6 path — assume dirty (split-tag attribute leaks).
         well_formed: false,
         flow_resources: Vec::new(),
+        css: String::new(),
     })
 }

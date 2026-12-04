@@ -1018,10 +1018,12 @@ pub fn try_parse_kf8(bytes: &[u8]) -> Result<Option<ParsedMobi>, String> {
     let (flow0_start, flow0_end) = flow0_range.unwrap_or((0, raw_html_bytes.len()));
     let flow0_bytes = &raw_html_bytes[flow0_start..flow0_end];
 
-    // Extract SVG flow resources (flow 1+ that look like SVG). Skip CSS
-    // and other unknown-type flows — we own the reader's CSS pipeline
-    // and don't want book-specific styling overriding it.
+    // Flow 1+ are SVG image masks or stylesheets — anything not SVG is CSS,
+    // as Calibre's mobi8 reader takes it. The CSS goes to the frontend, which
+    // scopes it under the reader like an EPUB's (format-style-sheet); dropping
+    // it here left KF8 books without the publisher's centring and indents.
     let mut flow_resources: Vec<ParsedFlowResource> = Vec::new();
+    let mut css = String::new();
     for (i, flow) in fdst_flows.iter().enumerate().skip(1) {
         let s = flow.start as usize;
         let e = (flow.end as usize).min(raw_html_bytes.len());
@@ -1035,6 +1037,9 @@ pub fn try_parse_kf8(bytes: &[u8]) -> Result<Option<ParsedMobi>, String> {
         let head = &bytes[..head_len];
         let is_svg = head.windows(4).any(|w| w == b"<svg");
         if !is_svg {
+            let text = String::from_utf8_lossy(bytes);
+            css.push_str(&text.replace("<![CDATA[", "").replace("]]>", ""));
+            css.push('\n');
             continue;
         }
         flow_resources.push(ParsedFlowResource {
@@ -1248,5 +1253,6 @@ pub fn try_parse_kf8(bytes: &[u8]) -> Result<Option<ParsedMobi>, String> {
         // split-tag garbage). Set when skeleton_split actually landed.
         well_formed: skeleton_split.is_some(),
         flow_resources,
+        css,
     }))
 }

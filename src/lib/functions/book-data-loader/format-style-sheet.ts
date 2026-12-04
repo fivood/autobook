@@ -9,8 +9,12 @@ import parseCss from '../css-parser/css-parser';
 import stringifyCss from '../css-parser/css-stringify';
 import type { CssTree, Declaration, Rule } from '../css-parser/types';
 
-const htmlRegex = /\s?html\s?/gi;
-const bodyRegex = /\s?body\s?/gi;
+// The element selectors `html` / `body` only — the book's body becomes a div
+// in here. This used to be a bare substring match with the `g` flag: it threw
+// out every `.bodycontent-*` class (the Kindle CN house style, so headings
+// lost their centring and size), and `test()` carrying `lastIndex` between
+// selectors made it skip every other one, so half survived.
+const htmlBodyRegex = /(^|[\s>+~(,])(html|body)(?![\w-])/i;
 
 /**
  * A publisher stylesheet is decoration. The text is the book.
@@ -51,14 +55,14 @@ export default function formatStyleSheet(bookData: BooksDbBookData, parentSelect
 
   const newRules = cssTree.stylesheet.rules
     .filter((r) => r.type === 'rule')
-    .filter((r) => !r.selectors.some((s) => htmlRegex.test(s) || bodyRegex.test(s)));
+    .filter((r) => !r.selectors.some((s) => htmlBodyRegex.test(s)));
 
   newRules.forEach((rule) => {
     const newDeclarations: Record<string, string> = {};
 
-    rule.declarations = rule.declarations.filter(
-      (d) => !/line-height$/.test(d.property) && !/text-indent$/.test(d.property)
-    );
+    // text-indent stays: the reader's own indent only overrides it once the
+    // user sets one (`ttu-indent-manual`), as Calibre shows the book's.
+    rule.declarations = rule.declarations.filter((d) => !/line-height$/.test(d.property));
 
     const lineBreakFormatter = new LineBreakFormatter(rule.declarations, newDeclarations);
 
