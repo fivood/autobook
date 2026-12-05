@@ -57,6 +57,8 @@ export default {
   'typewriter.resumeTooltip': 'Continue playing when you switch back if it was playing',
   'typewriter.resume': 'Resume',
   'typewriter.chapterStop': 'Stop @ ch',
+  'typewriter.epubStyle': 'Book style',
+  'typewriter.epubStyleTooltip': "Show the book's own bold, italics, centring and indented quotes",
   'typewriter.tocSummary': 'Contents · {n} chapters',
   'typewriter.untitledChapter': '(untitled section {n})',
   'typewriter.restart': 'Start over',

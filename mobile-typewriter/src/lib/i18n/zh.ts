@@ -68,6 +68,8 @@ export default {
   'typewriter.resumeTooltip': '切回 App 时若之前在播则继续',
   'typewriter.resume': '续读',
   'typewriter.chapterStop': '章止',
+  'typewriter.epubStyle': '原书样式',
+  'typewriter.epubStyleTooltip': '显示书里的粗体、斜体、居中和引用缩进',
   'typewriter.tocSummary': '目录 · {n} 章',
   'typewriter.untitledChapter': '（无标题段 {n}）',
   'typewriter.restart': '从头开始',

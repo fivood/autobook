@@ -12,7 +12,20 @@
 // they land as a wall of unlabelled paragraphs at the end of every chapter.
 
 import { BlobReader, BlobWriter, TextWriter, ZipReader, type Entry } from '@zip.js/zip.js';
-import { MARK_END, MARK_IMG, MARK_NOTE, MARK_SEP } from './parse-text';
+import {
+  MARK_BLOCK,
+  MARK_END,
+  MARK_IMG,
+  MARK_NOTE,
+  MARK_SEP,
+  MARK_STYLE,
+  MARK_STYLE_END
+} from './parse-text';
+
+const LAYOUT_MARK_RE = new RegExp(
+  `[${MARK_BLOCK}${MARK_STYLE}][^${MARK_END}]*${MARK_END}|${MARK_STYLE_END}`,
+  'g'
+);
 
 interface FileEntry {
   filename: string;
@@ -125,6 +138,7 @@ export async function loadEpub(file: File): Promise<LoadedEpub> {
 
     const notes = new Map<string, string>();
     const imageRefs = new Set<string>();
+    const cssCache = new Map<string, StyleRule[]>();
 
     const chunks: string[] = [];
     for (const [spineIndex, href] of spineHrefs.entries()) {
@@ -134,7 +148,9 @@ export async function loadEpub(file: File): Promise<LoadedEpub> {
       const dir = href.includes('/') ? href.slice(0, href.lastIndexOf('/') + 1) : '';
       // Footnote ids restart at B_1 in every chapter file of a Sigil/Duokan
       // build, so the spine index is what keeps them apart across the book.
-      const text = htmlToPlainText(html, String(spineIndex), dir, notes, imageRefs);
+      const doc = parseHtml(html);
+      const rules = await collectRules(doc, dir, byPath, cssCache);
+      const text = htmlToPlainText(doc, String(spineIndex), dir, notes, imageRefs, rules);
       if (!text) continue;
       const label = tocLabels.get(href);
       if (label && !startsWithLine(text, label)) {
@@ -188,7 +204,11 @@ function lookupEntry(byPath: Map<string, FileEntry>, key: string): FileEntry | u
 }
 
 function startsWithLine(text: string, candidate: string): boolean {
-  const firstLine = text.split('\n', 1)[0].trim();
+  // Layout marks off first: a bold or centred title line would never equal the
+  // label, and the title would go in twice. Only those — a title line with an
+  // image or footnote mark has always been doubled, and stripping those too
+  // would change those books' text, and so the hash their place is saved under.
+  const firstLine = text.split('\n', 1)[0].replace(LAYOUT_MARK_RE, '').trim();
   return firstLine === candidate.trim();
 }
 
@@ -331,30 +351,165 @@ function resolvePath(p: string): string {
   return parts.join('/');
 }
 
+function parseHtml(html: string): Document {
+  try {
+    const doc = new DOMParser().parseFromString(html, 'application/xhtml+xml');
+    // If XHTML parsing yielded a parsererror, fall back to text/html
+    if (!doc.querySelector('parsererror')) return doc;
+  } catch {
+    // fall through to the lenient parser
+  }
+  return new DOMParser().parseFromString(html, 'text/html');
+}
+
+// ---- The book's own layout ----
+//
+// Bold / italic / strike and paragraph alignment / block quotes travel as the
+// same zero-width marks Markdown uses (see parse-text.ts), so they never change
+// an offset or the book's hash. They're always extracted; the reader's 「原书
+// 样式」 switch only decides whether they're drawn, so flipping it needs no
+// reload. Fonts, sizes, colours and margins stay the reader's — those are what
+// the typewriter's own layout is made of.
+
+interface StyleRule {
+  sel: string;
+  style: CSSStyleDeclaration;
+}
+
+interface Ctx {
+  b: boolean;
+  i: boolean;
+  s: boolean;
+  /** Inherited block layout: `ep-center`, `ep-right` or `ep-quote`. */
+  block?: string;
+}
+
+const PLAIN: Ctx = { b: false, i: false, s: false };
+
+function hasLayout(s: CSSStyleDeclaration): boolean {
+  return !!(s.fontWeight || s.fontStyle || s.textDecorationLine || s.textAlign);
+}
+
+/** Style rules that touch a property we keep, in source order. @media and
+ * friends are flattened without evaluating the condition; rules whose
+ * selector `matches()` can't take (pseudo-elements) are dropped up front. */
+function rulesFromCss(css: string): StyleRule[] {
+  let sheet: CSSStyleSheet;
+  try {
+    sheet = new CSSStyleSheet();
+    sheet.replaceSync(css);
+  } catch {
+    // no constructable stylesheets (Safari < 16.4) — tags and inline styles still work
+    return [];
+  }
+  const probe = document.createElement('p');
+  const out: StyleRule[] = [];
+  const visit = (list: CSSRuleList) => {
+    for (const r of Array.from(list)) {
+      if (r instanceof CSSStyleRule) {
+        if (!hasLayout(r.style)) continue;
+        try {
+          probe.matches(r.selectorText);
+          out.push({ sel: r.selectorText, style: r.style });
+        } catch {
+          // a selector matches() rejects can't apply to an element anyway
+        }
+      } else if ('cssRules' in r) {
+        visit((r as CSSGroupingRule).cssRules);
+      }
+    }
+  };
+  visit(sheet.cssRules);
+  return out;
+}
+
+async function collectRules(
+  doc: Document,
+  dir: string,
+  byPath: Map<string, FileEntry>,
+  cache: Map<string, StyleRule[]>
+): Promise<StyleRule[]> {
+  const rules: StyleRule[] = [];
+  for (const el of Array.from(doc.querySelectorAll('link, style'))) {
+    if (el.tagName.toLowerCase() === 'style') {
+      rules.push(...rulesFromCss(el.textContent || ''));
+      continue;
+    }
+    const href = el.getAttribute('href');
+    if (!href || !/stylesheet/i.test(el.getAttribute('rel') || '') || /^[a-z]+:/i.test(href)) continue;
+    const key = resolvePath(dir + href.split('#')[0].split('?')[0]).toLowerCase();
+    let cached = cache.get(key);
+    if (!cached) {
+      cached = [];
+      const entry = lookupEntry(byPath, key);
+      if (entry) {
+        try {
+          cached = rulesFromCss(await entry.getData(new TextWriter('utf-8')));
+        } catch {
+          // unreadable stylesheet — the book still reads, just unstyled
+        }
+      }
+      cache.set(key, cached);
+    }
+    rules.push(...cached);
+  }
+  return rules;
+}
+
+function applyDecl(ctx: Ctx, d: CSSStyleDeclaration, isBlock: boolean) {
+  const w = d.fontWeight;
+  if (w) ctx.b = w === 'bold' || w === 'bolder' || Number(w) >= 600;
+  const st = d.fontStyle;
+  if (st) ctx.i = st === 'italic' || st.startsWith('oblique');
+  // Decorations paint through children and can't be switched off below,
+  // so only ever turn this one on.
+  if (d.textDecorationLine.includes('line-through')) ctx.s = true;
+  if (isBlock && d.textAlign) ctx.block = alignBlock(d.textAlign, ctx.block);
+}
+
+function alignBlock(align: string, current?: string): string | undefined {
+  const a = align.toLowerCase();
+  if (a === 'center') return 'ep-center';
+  if (a === 'right' || a === 'end') return 'ep-right';
+  // left / justify / start reset an inherited centre, but keep a quote's indent
+  return current === 'ep-quote' ? current : undefined;
+}
+
+// ponytail: source order stands in for specificity — a book's `p` after its
+// `.center` would win here and lose in a browser. Good enough for the few
+// properties kept; a real cascade is the upgrade if a book shows it.
+function resolveCtx(el: Element, tag: string, parent: Ctx, rules: StyleRule[]): Ctx {
+  const ctx: Ctx = { ...parent };
+  const isBlock = HEADING_TAGS.has(tag) || BLOCK_TAGS.has(tag) || tag === 'center';
+  if (/^(b|strong|h[1-6])$/.test(tag)) ctx.b = true;
+  if (/^(i|em|cite|var|dfn)$/.test(tag)) ctx.i = true;
+  if (/^(s|strike|del)$/.test(tag)) ctx.s = true;
+  if (tag === 'blockquote') ctx.block = 'ep-quote';
+  if (tag === 'center') ctx.block = 'ep-center';
+  const alignAttr = isBlock ? el.getAttribute('align') : null;
+  if (alignAttr) ctx.block = alignBlock(alignAttr, ctx.block);
+  for (const r of rules) {
+    if (el.matches(r.sel)) applyDecl(ctx, r.style, isBlock);
+  }
+  const inline = (el as HTMLElement).style;
+  if (inline && hasLayout(inline)) applyDecl(ctx, inline, isBlock);
+  return ctx;
+}
+
 function htmlToPlainText(
-  html: string,
+  doc: Document,
   fileKey: string,
   dir: string,
   notes: Map<string, string>,
-  imageRefs: Set<string>
+  imageRefs: Set<string>,
+  rules: StyleRule[]
 ): string {
-  let doc: Document;
-  try {
-    doc = new DOMParser().parseFromString(html, 'application/xhtml+xml');
-    // If XHTML parsing yielded a parsererror, fall back to text/html
-    if (doc.querySelector('parsererror')) {
-      doc = new DOMParser().parseFromString(html, 'text/html');
-    }
-  } catch {
-    doc = new DOMParser().parseFromString(html, 'text/html');
-  }
-
   const body = doc.body || doc.documentElement;
   body.querySelectorAll('script, style, svg').forEach((el) => el.remove());
   liftFootnotes(body, fileKey, notes);
 
   const out: string[] = [];
-  walk(body, out, dir, imageRefs);
+  walk(body, out, dir, imageRefs, rules, PLAIN);
   // Joined with '' — `walk` emits its own '\n' around block elements, so the
   // pieces between them are inline and must stay on one line. Joining with
   // '\n' instead (as this did originally) split a paragraph at every inline
@@ -444,10 +599,36 @@ const BLOCK_TAGS = new Set([
   'hr'
 ]);
 
-function walk(node: Node, out: string[], dir: string, imageRefs: Set<string>) {
+function walk(
+  node: Node,
+  out: string[],
+  dir: string,
+  imageRefs: Set<string>,
+  rules: StyleRule[],
+  ctx: Ctx
+) {
   if (node.nodeType === Node.TEXT_NODE) {
     const t = node.textContent;
-    if (t) out.push(t);
+    if (!t) return;
+    // Marks go round each text node rather than each element: a line break
+    // inside a styled element ends the style (parse-text closes it at the line
+    // end), so re-opening per node keeps a bold <div> of several <p>s bold.
+    if (!t.trim() || (!ctx.b && !ctx.i && !ctx.s && !ctx.block)) {
+      out.push(t);
+      return;
+    }
+    // Whitespace stays outside the marks: a mark between two spaces would
+    // stop htmlToPlainText collapsing them, and the extra space would change
+    // the book's text — and with it the hash its saved place is filed under.
+    const lead = t.length - t.trimStart().length;
+    const core = t.trim();
+    out.push(t.slice(0, lead));
+    if (ctx.block) out.push(`${MARK_BLOCK}${ctx.block}${MARK_END}`);
+    const kinds = [ctx.b && 'b', ctx.i && 'i', ctx.s && 's'].filter(Boolean);
+    for (const k of kinds) out.push(`${MARK_STYLE}${k}${MARK_END}`);
+    out.push(core);
+    for (let k = 0; k < kinds.length; k++) out.push(MARK_STYLE_END);
+    out.push(t.slice(lead + core.length));
     return;
   }
   if (node.nodeType !== Node.ELEMENT_NODE) return;
@@ -473,9 +654,9 @@ function walk(node: Node, out: string[], dir: string, imageRefs: Set<string>) {
     return;
   }
 
-  const isHeading = HEADING_TAGS.has(tag);
-  const isBlock = isHeading || BLOCK_TAGS.has(tag);
+  const isBlock = HEADING_TAGS.has(tag) || BLOCK_TAGS.has(tag);
+  const inner = resolveCtx(el, tag, ctx, rules);
   if (isBlock) out.push('\n');
-  for (const child of Array.from(el.childNodes)) walk(child, out, dir, imageRefs);
+  for (const child of Array.from(el.childNodes)) walk(child, out, dir, imageRefs, rules, inner);
   if (isBlock) out.push('\n');
 }

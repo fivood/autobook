@@ -57,6 +57,8 @@ export default {
   'typewriter.resumeTooltip': 'アプリに戻ったとき、再生中だった場合は続行',
   'typewriter.resume': '続きから',
   'typewriter.chapterStop': '章末停止',
+  'typewriter.epubStyle': '原本の書式',
+  'typewriter.epubStyleTooltip': '本の太字・斜体・中央揃え・引用の字下げを表示',
   'typewriter.tocSummary': '目次 · {n} 章',
   'typewriter.untitledChapter': '（無題の段 {n}）',
   'typewriter.restart': '最初から',

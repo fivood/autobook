@@ -68,7 +68,8 @@ export interface Marks {
   notes: NoteMark[];
   /** Markdown block kind for the whole line: `h1`…`h6`, `quote`,
    * `ul:depth`, `ol:depth:number`, `li:depth` (list continuation),
-   * `code[:t|e|te]` (first / last line of the fence), `thead`, `row`, `hr`. */
+   * `code[:t|e|te]` (first / last line of the fence), `thead`, `row`, `hr`.
+   * EPUB's own layout: `ep-center`, `ep-right`, `ep-quote`. */
   block?: string;
   styles?: StyleRange[];
   /** A Markdown rule sat on the (text-less) line before this one. */
@@ -287,8 +288,11 @@ export function parseText(raw: string): ParsedBook {
     // below stay inside the chapter as sub-headings. Other Markdown blocks
     // (list items, quotes, code) never open one, even when their text looks
     // like 「一」 or 「1」 — plain lines keep the text-book heuristics.
-    const headingLevel = block && /^h[1-6]$/.test(block) ? Number(block[1]) : 0;
-    const opensChapter = headingLevel ? headingLevel <= 2 : !block && isChapterHeading(trimmed);
+    // EPUB layout blocks (`ep-*`, see load-epub.ts) are paint only: a centred
+    // 「第一章」 is still a chapter, or switching layout on would regroup the book.
+    const mdBlock = block?.startsWith('ep-') ? undefined : block;
+    const headingLevel = mdBlock && /^h[1-6]$/.test(mdBlock) ? Number(mdBlock[1]) : 0;
+    const opensChapter = headingLevel ? headingLevel <= 2 : !mdBlock && isChapterHeading(trimmed);
     if (opensChapter) {
       open(trimmed);
       current.titleMarks = decoded.marks;

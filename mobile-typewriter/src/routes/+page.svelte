@@ -39,6 +39,7 @@
   const RESUME_KEY = 'tw-auto-resume';
   const IMMERSIVE_KEY = 'tw-immersive';
   const READMODE_KEY = 'tw-read-mode';
+  const EPUB_STYLE_KEY = 'tw-epub-style';
 
   let book: ParsedBook | undefined;
   /** PDF books take a parallel state slot — they don't share the
@@ -57,6 +58,8 @@
   let chapterIdx = 0;
   let speed = 8;
   let stopAtChapter = false;
+  /** Draw an EPUB's own bold / italic / alignment (see load-epub.ts). */
+  let epubStyle = false;
   let viewport: HTMLDivElement;
   /** EPUB side-channels: asset key → blob URL, and footnote id → body text.
    * Neither is persisted — reopening re-extracts them from the cached
@@ -186,6 +189,7 @@
     }
     speed = Number(localStorage.getItem(SPEED_KEY)) || 8;
     stopAtChapter = localStorage.getItem(STOP_KEY) === '1';
+    epubStyle = localStorage.getItem(EPUB_STYLE_KEY) === '1';
     // Default both UX prefs ON — they're the whole point of the v1.14.2
     // mobile pass; user can flip in settings if disliked.
     const savedResume = localStorage.getItem(RESUME_KEY);
@@ -305,6 +309,7 @@
   $: if (browser() && prefsLoaded) {
     localStorage.setItem(SPEED_KEY, String(speed));
     localStorage.setItem(STOP_KEY, stopAtChapter ? '1' : '0');
+    localStorage.setItem(EPUB_STYLE_KEY, epubStyle ? '1' : '0');
     localStorage.setItem(RESUME_KEY, autoResumeOnVisible ? '1' : '0');
     localStorage.setItem(IMMERSIVE_KEY, immersive ? '1' : '0');
     localStorage.setItem(READMODE_KEY, readMode);
@@ -776,6 +781,30 @@
     }, 2500);
   }
 
+  // Swipe the bottom bar down to go full screen (both bars away), up to pin
+  // them back — e.g. after a tap has flashed them in full screen. The TOC
+  // floats inside the bar and scrolls, so a drag that starts there is its own.
+  let barDownX = 0;
+  let barDownY = 0;
+  let barTracking = false;
+  function onBarPointerDown(ev: PointerEvent) {
+    barTracking = !(ev.target as Element).closest('.toc');
+    barDownX = ev.clientX;
+    barDownY = ev.clientY;
+    // A flashed bar would slide away under a slow thumb mid-swipe.
+    if (immersive) flashChrome();
+  }
+  function onBarPointerUp(ev: PointerEvent) {
+    if (!barTracking) return;
+    barTracking = false;
+    const dx = ev.clientX - barDownX;
+    const dy = ev.clientY - barDownY;
+    if (Math.abs(dy) < 40 || Math.abs(dy) < Math.abs(dx) * 1.5) return;
+    immersive = dy > 0;
+    chromeFlashUntil = 0;
+    clearTimeout(chromeFlashTimer);
+  }
+
   function toggleImmersive() {
     immersive = !immersive;
     if (!immersive) chromeFlashUntil = 0;
@@ -1045,6 +1074,7 @@
               onNote={showNote}
               anchor
               markdown={pendingFormat === 'md'}
+              plain={pendingFormat === 'epub' && !epubStyle}
             />
           {/each}
         </div>
@@ -1067,6 +1097,7 @@
               {imageUrls}
               onNote={showNote}
               markdown={pendingFormat === 'md'}
+              plain={pendingFormat === 'epub' && !epubStyle}
             />
           {/each}
         </div>
@@ -1079,7 +1110,12 @@
     </div>
 
     {#if bookKind === 'pdf' && pdfBook}
-      <div class="controls pdf-controls">
+      <div
+        class="controls pdf-controls"
+        on:pointerdown={onBarPointerDown}
+        on:pointerup={onBarPointerUp}
+        on:pointercancel={() => (barTracking = false)}
+      >
         <button
           class="chip"
           on:click={() => requestScrollToPdfPage(Math.max(0, pdfCurrentPage - 1))}
@@ -1102,7 +1138,12 @@
       <!-- One bar for both text modes. The mode used to be a bare icon next to
            play that showed the *other* mode, so you couldn't tell which one
            you were in; the labelled two-way switch shows both. -->
-      <div class="controls text-controls">
+      <div
+        class="controls text-controls"
+        on:pointerdown={onBarPointerDown}
+        on:pointerup={onBarPointerUp}
+        on:pointercancel={() => (barTracking = false)}
+      >
         <div class="row options-row">
           <div class="mode-switch" role="group" aria-label={$t('mode.label')}>
             <button type="button" class:active={readMode === 'typewriter'} aria-pressed={readMode === 'typewriter'} on:click={() => readMode !== 'typewriter' && toggleReadMode()}>{$t('mode.auto')}</button>
@@ -1116,6 +1157,12 @@
             <label class="row stop-at-chapter">
               <input type="checkbox" bind:checked={stopAtChapter} />
               <span>{$t('typewriter.chapterStop')}</span>
+            </label>
+          {/if}
+          {#if pendingFormat === 'epub'}
+            <label class="row stop-at-chapter">
+              <input type="checkbox" bind:checked={epubStyle} />
+              <span title={$t('typewriter.epubStyleTooltip')}>{$t('typewriter.epubStyle')}</span>
             </label>
           {/if}
         </div>
@@ -1454,8 +1501,22 @@
     top: env(safe-area-inset-top);
     background: var(--bg);
   }
+  /* Full screen reaches the bottom edge: the reader's safe-area padding is
+     what left a blank band under the text. The bar covers that band itself
+     when it shows, and the progress strip rides the very bottom. */
+  .reader.immersive {
+    padding-bottom: 0;
+  }
   .reader.immersive .controls {
-    bottom: env(safe-area-inset-bottom);
+    bottom: 0;
+    padding-bottom: calc(0.6rem + env(safe-area-inset-bottom));
+  }
+  .reader.immersive .progress-strip {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 4;
   }
   .reader.chrome-hidden .topbar,
   .reader.chrome-hidden .controls {
@@ -1704,6 +1765,9 @@
     padding: 0.6rem 1rem;
     background: var(--bg);
     border-top: 1px solid rgba(0, 0, 0, 0.08);
+    /* The bar takes vertical swipes itself (down = full screen). Left to the
+       browser, the drag became a pan and the pointer was cancelled. */
+    touch-action: none;
   }
   .row {
     display: flex;
@@ -1760,8 +1824,11 @@
     align-items: stretch;
     gap: 0.5rem;
   }
+  /* Wraps whole options to a second line on a phone: unwrapped, the EPUB
+     「原书样式」 box squeezed the mode switch into two-line buttons. */
   .options-row {
-    gap: 0.8rem;
+    gap: 0 0.8rem;
+    flex-wrap: wrap;
   }
   .play-row {
     justify-content: center;
@@ -1779,6 +1846,7 @@
     font-size: 0.85rem;
     color: var(--fg-dim);
     min-height: 44px;
+    white-space: nowrap;
   }
   .mode-switch button.active {
     background: var(--accent);
@@ -1799,6 +1867,7 @@
     border-radius: 0.8rem;
     box-shadow: 0 10px 24px rgba(0, 0, 0, 0.18);
     font-size: 0.85rem;
+    touch-action: pan-y;
   }
   /* The summary spans the pill's padding so the whole pill toggles it. */
   .toc summary {

@@ -17,9 +17,13 @@
   export let anchor = false;
   /** Markdown books drop the novel-style first-line indent. */
   export let markdown = false;
+  /** EPUB with 「原书样式」 off: draw the words without the book's bold /
+   * italic / alignment. Footnotes and images stay. */
+  export let plain = false;
 
+  $: shown = plain && (seg.styles || seg.block) ? { ...seg, styles: undefined, block: undefined } : seg;
   // `ol:2:3` → kind `ol`, arg 2 (depth), num 3; `code:te` → arg `te` (edges).
-  $: [kind = '', arg = '', num = ''] = (seg.block ?? '').split(':');
+  $: [kind = '', arg = '', num = ''] = (shown.block ?? '').split(':');
   $: depth = kind === 'code' ? '' : arg;
 </script>
 
@@ -39,6 +43,9 @@
   class:md-code-end={kind === 'code' && arg.includes('e')}
   class:md-row={kind === 'row' || kind === 'thead'}
   class:md-thead={kind === 'thead'}
+  class:ep-center={kind === 'ep-center'}
+  class:ep-right={kind === 'ep-right'}
+  class:ep-quote={kind === 'ep-quote'}
   class:unrevealed={markdown && cut === 0 && !hasCursor}
   data-seg-start={anchor ? seg.startChar : undefined}
   data-kind={kind || undefined}
@@ -46,7 +53,7 @@
   data-n={kind === 'ol' ? num : undefined}
   style:--md-depth={depth || undefined}
 >
-  <SegmentBody {seg} {cut} {pendingEnd} {hasCursor} {cursorOn} {imageUrls} {onNote} />
+  <SegmentBody seg={shown} {cut} {pendingEnd} {hasCursor} {cursorOn} {imageUrls} {onNote} />
 </svelte:element>
 
 <style>
@@ -68,6 +75,24 @@
        text-indent never reaches, so it re-applies this by hand. */
     --para-indent: 2em;
     white-space: pre-wrap;
+  }
+
+  /* ---- EPUB's own layout (「原书样式」) ---- */
+  /* A centred or right-set line is a heading, signature or verse, not prose:
+     no first-line indent, or it sits off-centre. */
+  .ep-center,
+  .ep-right {
+    text-indent: 0;
+    --para-indent: 0;
+  }
+  .ep-center {
+    text-align: center;
+  }
+  .ep-right {
+    text-align: right;
+  }
+  .ep-quote {
+    padding-inline-start: 2em;
   }
 
   /* ---- Markdown: reads like a rendered document, not a novel ---- */
