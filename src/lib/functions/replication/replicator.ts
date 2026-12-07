@@ -199,7 +199,7 @@ export async function importData(
           // card corner chip can display it even after loaders strip the
           // extension from the title (EPUB/MOBI extract clean titles
           // from EXTH; only TXT/MD/CBZ tend to keep the extension).
-          // detectSourceFormat (not detectBookFormat) so a CBR keeps its CBR
+          // detectSourceFormat (not the filter's cbz group) so a CBR keeps its CBR
           // badge instead of being lumped under CBZ.
           bookContent.originalFormat = detectSourceFormat(file.name);
 

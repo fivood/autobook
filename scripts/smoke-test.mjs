@@ -278,6 +278,7 @@ async function snapshotSettings() {
       'ttsPositions',
       'statisticsEnabled',
       'activeFolderFilter',
+      'libraryFilter',
       'autoScrollMultiplier',
       'autoBookmark',
       'autoBookmarkTime',
@@ -1980,6 +1981,120 @@ async function searchMissIsNotAnEmptyLibrary() {
 }
 
 /**
+ * Regression (1.61.5 usage test): the format filter read only the title's
+ * extension, which EPUB / MOBI / PDF / comic imports drop (TXT and MD keep
+ * it), so picking PDF showed 0 books under a grid of PDF badges. The book is
+ * planted straight into IDB the way such an import stores it — a title with
+ * no extension plus `originalFormat` — because building a real EPUB in the
+ * page is far more machinery than the bug is about.
+ */
+async function formatFilterFindsTheBadgedBook() {
+  const title = `${TEST_TITLE}-格式`;
+  const id = await session.evaluate(js`new Promise((r) => {
+    const q = indexedDB.open('books');
+    q.onsuccess = () => {
+      const tx = q.result.transaction('data', 'readwrite');
+      const put = tx.objectStore('data').add({
+        title: ${title},
+        originalFormat: 'epub',
+        elementHtml: '<p>x</p>',
+        styleSheet: '',
+        htmlBackup: '',
+        blobs: {},
+        characters: 1,
+        sections: [],
+        lastBookModified: Date.now(),
+        lastBookOpen: 0
+      });
+      // oncomplete, not onsuccess: the goto below unloads the page, which
+      // aborts a transaction that has not committed yet.
+      tx.oncomplete = () => r(put.result);
+    };
+  })`);
+  try {
+    await session.evaluate(`(() => {
+      localStorage.setItem('activeFolderFilter', 'all');
+      localStorage.removeItem('libraryFilter');
+      return 1;
+    })()`);
+    await goto('/manage', MANAGE_READY);
+    // The cards load after the page's ready marker.
+    await session.waitFor(
+      js`[...document.querySelectorAll('.book-grid-item [title]')].some((e) => e.title.startsWith(${title}))`,
+      { label: 'the planted book to reach the shelf' }
+    );
+    const out = await session.evaluate(js`(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const onShelf = () => [...document.querySelectorAll('.book-grid-item [title]')]
+        .some((e) => e.title.startsWith(${title}));
+      const icon = [...document.querySelectorAll('[title]')].find((e) => e.title === '筛选与显示');
+      icon.click();
+      await wait(400);
+      const chip = (label) => [...document.querySelectorAll('.filter-panel button')]
+        .find((b) => b.innerText.trim() === label);
+      chip('EPUB').click();
+      await wait(400);
+      const withEpub = onShelf();
+      chip('EPUB').click();
+      chip('PDF').click();
+      await wait(400);
+      const withPdf = onShelf();
+      chip('PDF').click();
+      icon.click();
+      return { withEpub, withPdf };
+    })()`);
+    if (out.why) throw new Error(out.why);
+    if (!out.withEpub) throw new Error('filtering by EPUB hid an EPUB whose title has no extension');
+    if (out.withPdf) throw new Error('filtering by PDF showed the EPUB');
+    return 'EPUB 筛得出、PDF 筛不出这本没扩展名的 EPUB';
+  } finally {
+    await session.evaluate(js`new Promise((r) => {
+      const q = indexedDB.open('books');
+      q.onsuccess = () => {
+        const tx = q.result.transaction('data', 'readwrite');
+        tx.objectStore('data').delete(${id});
+        tx.oncomplete = () => r(1);
+      };
+    })`);
+  }
+}
+
+/**
+ * Regression (1.61.5 usage test, from 567797a): the 600ms hover popover was
+ * cleared only on entering select mode; once a right-click stopped doing
+ * that, the popover sat under the context menu and stayed after Esc.
+ */
+async function rightClickDropsHoverPopover() {
+  await session.evaluate(`(() => { localStorage.setItem('activeFolderFilter', 'all'); return 1; })()`);
+  await goto('/manage', MANAGE_READY);
+  await pause(800);
+  const out = await session.evaluate(js`(async () => {
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const label = [...document.querySelectorAll('.book-grid-item [title]')]
+      .find((e) => e.title.startsWith(${TEST_TITLE}));
+    if (!label) return { why: 'the test book is not on the shelf' };
+    const card = label.closest('.book-grid-item');
+    const r = card.getBoundingClientRect();
+    const at = { bubbles: true, cancelable: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+    card.dispatchEvent(new MouseEvent('mouseenter', at));
+    await wait(900);
+    const hovered = !!document.querySelector('.detail-popover');
+    card.dispatchEvent(new MouseEvent('contextmenu', { ...at, button: 2 }));
+    await wait(400);
+    const menu = [...document.querySelectorAll('[role=button]')].some((b) => b.textContent.trim() === '删除');
+    const popover = !!document.querySelector('.detail-popover');
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    card.dispatchEvent(new MouseEvent('mouseleave', at));
+    return { hovered, menu, popover };
+  })()`);
+  if (out.why) throw new Error(out.why);
+  if (!out.hovered) throw new Error('no hover popover after 900ms — the setup did not reproduce');
+  if (!out.menu) throw new Error('right-click opened no context menu');
+  if (out.popover) throw new Error('the hover popover stayed up under the context menu');
+  return '悬停浮窗在右键时收起，只剩菜单';
+}
+
+/**
  * Regression (Mac test R8, reproduced on Windows): with 自动书签 on, the mark
  * set with B was overwritten by the auto-saved resume position a few seconds
  * later, so 返回书签位置 (R) stayed where you were. Auto-bookmark pinned on at
@@ -2119,6 +2234,8 @@ try {
     ['设置抽屉：V 不在后台朗读，Esc 关闭并还焦点', settingsDrawerOwnsItsKeys],
     ['书库：右键删除→取消后回到普通模式', deleteCancelLeavesSelectMode, { modes: ONCE }],
     ['书库：没搜到时不显示导入提示', searchMissIsNotAnEmptyLibrary, { modes: ONCE }],
+    ['书库：按格式筛选认得出去掉扩展名的书', formatFilterFindsTheBadgedBook, { modes: ONCE }],
+    ['书库：悬停浮窗在右键时收起', rightClickDropsHoverPopover, { modes: ONCE }],
     ['书签：手动书签不被自动书签覆盖，R 能回去', manualBookmarkSurvivesAutoSave],
     ['Markdown：标题不独占一页，分页下标题和列表有样式', markdownTitleSharesItsPage, { modes: ['paginated'] }]
   ];

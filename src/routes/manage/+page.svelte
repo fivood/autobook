@@ -70,7 +70,7 @@
     statisticsMergeMode$
   } from '$lib/data/store';
   import { t, tImmediate } from '$lib/i18n';
-  import { detectBookFormat } from '$lib/functions/book-format';
+  import { cardBookFormat } from '$lib/functions/book-format';
   import { categoryOfPath, planVaultSync, readVaultFiles } from '$lib/functions/vault-sync';
   import { vaultSyncLastError$ } from '$lib/data/store';
   import { formatTextSource, getEditableTextFormat } from '$lib/functions/file-loaders/text-source';
@@ -213,7 +213,7 @@
 
       if (libFilter.formats.length) {
         const allowed = new Set(libFilter.formats);
-        result = result.filter((c) => allowed.has(detectBookFormat(c.title)));
+        result = result.filter((c) => allowed.has(cardBookFormat(c)));
       }
 
       if (libFilter.completion !== 'all') {

@@ -7,6 +7,7 @@
   import Popover from '$lib/components/popover/popover.svelte';
   import { bookCoverMinWidth$ } from '$lib/data/store';
   import { activateOnKeyup } from '$lib/functions/utils';
+  import { cardSourceFormat } from '$lib/functions/book-format';
   import { t, tImmediate } from '$lib/i18n';
   import { createEventDispatcher } from 'svelte';
   import Fa from 'svelte-fa';
@@ -40,9 +41,8 @@
   const POPOVER_H_MAX = 360;
   const GAP = 12;
 
-  // Right-click selects the card it lands on, so the mode can start under a
-  // pointer that is still hovering: the 600ms timer had already fired and the
-  // popover sat on top of the context menu.
+  // Select mode can start under a pointer that is still hovering (the
+  // context menu's 进入多选, a shortcut); the popover would then cover ticks.
   $: if (selectMode) {
     clearTimeout(hoverTimer);
     detailId = undefined;
@@ -50,14 +50,11 @@
 
   $: detailCard = detailId != null ? bookCards.find((c) => c.id === detailId) : undefined;
 
-  // Format label for the hover popover: prefer originalFormat (set at
-  // import time from 1.20.2), else sniff the filename extension from the
-  // title (works for TXT/MD/CBZ imports that keep the extension).
+  // Same source as the card's corner badge.
   $: detailFormat = (() => {
     if (!detailCard) return '';
-    const raw = detailCard.originalFormat
-      || detailCard.title.match(/\.(epub|txt|htmlz|mobi|azw3?|pdf|cbz|cbr|cb7|cbt|markdown|md)$/i)?.[1]
-      || '';
+    const raw = cardSourceFormat(detailCard);
+    if (raw === 'other') return '';
     const up = raw.toUpperCase();
     return up === 'MARKDOWN' ? 'MD' : up;
   })();
@@ -268,8 +265,12 @@
       on:dragstart={(ev) => dispatch('cardDragStart', { id: bookCard.id, event: ev })}
       on:mouseenter={(ev) => onCardEnter(bookCard, ev)}
       on:mouseleave={onCardLeave}
-      on:contextmenu|preventDefault={(ev) =>
-        dispatch('cardContextMenu', { id: bookCard.id, x: ev.clientX, y: ev.clientY })}
+      on:contextmenu|preventDefault={(ev) => {
+        // The pointer has usually rested >600ms before a right-click, so the
+        // hover popover is up and would sit under the menu, outliving its Esc.
+        onCardLeave();
+        dispatch('cardContextMenu', { id: bookCard.id, x: ev.clientX, y: ev.clientY });
+      }}
     >
       <div
         class="mdc-elevation--z1 hover:mdc-elevation--z8 mdc-elevation-transition relative overflow-hidden"

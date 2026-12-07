@@ -4,7 +4,7 @@
   import Fa from 'svelte-fa';
   import { t } from '$lib/i18n';
   import { activateOnKeyup } from '$lib/functions/utils';
-  import { detectSourceFormat, stripBookExtension } from '$lib/functions/book-format';
+  import { cardSourceFormat, stripBookExtension } from '$lib/functions/book-format';
   import { formatColorKey } from '$lib/data/format-color';
 
   export let imagePath: string | Blob;
@@ -76,8 +76,9 @@
    * extension-in-title detection for older imports whose data row was
    * saved before the field existed. Both paths go through book-format.ts so
    * comic archives and `.kfx` are recognized here too. */
+  $: sourceFormat = cardSourceFormat({ originalFormat, title });
   $: detectedFormat = (() => {
-    const raw = originalFormat || detectSourceFormat(title);
+    const raw = sourceFormat;
     if (!raw || raw === 'other') return 'BOOK';
     const up = raw.toUpperCase();
     return up === 'MARKDOWN' ? 'MD' : up;
@@ -87,7 +88,7 @@
 
   /** Colours live in CSS variables set per theme by +layout.svelte; this only
    * picks which set of them applies. See data/format-color.ts. */
-  $: colorKey = formatColorKey(originalFormat || detectSourceFormat(title));
+  $: colorKey = formatColorKey(sourceFormat);
   // The neutral fallbacks only apply before the layout's first reactive pass
   // (and during prerender, where nothing is painted anyway) — without them an
   // unset variable resolves to `invalid`, which paints transparent.
@@ -200,7 +201,7 @@
 
     <div class="absolute inset-x-0 bottom-0">
       <div
-        class="sm:h-21 h-16 bg-menu bg-opacity-85 p-0.5 px-1.5 text-justify text-sm text-menu sm:p-1.5 sm:text-base"
+        class="sm:h-21 h-16 bg-menu bg-opacity-85 p-0.5 px-1.5 text-left text-sm text-menu sm:p-1.5 sm:text-base"
       >
         <span class="line-clamp-3">{cleanTitle}</span>
       </div>
