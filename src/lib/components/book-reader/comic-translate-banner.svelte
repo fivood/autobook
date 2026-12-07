@@ -63,18 +63,13 @@
 {/if}
 
 <style>
+  /* Placed by the reader's `.reader-banners` stack, which also makes the
+     page give up the space under it. */
   .banner {
-    position: fixed;
-    top: env(safe-area-inset-top, 0px);
-    left: 50%;
-    transform: translateX(-50%);
-    z-index: 25;
     display: flex;
     align-items: center;
     gap: 0.6rem;
     max-width: 90vw;
-    /* Below the 2.5rem reader header, not over its book title. */
-    margin-top: 3.1rem;
     padding: 0.6rem 1rem;
     border-radius: 0.6rem;
     background: var(--menu-background);

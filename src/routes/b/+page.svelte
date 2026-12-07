@@ -408,6 +408,20 @@
    * overlay shows it, so the "open translation workbench" banner would be
    * redundant. */
   let comicHasTranslation = false;
+  // The OCR / translate banners float over the page, so while one is up the
+  // reader gives up the strip down to its bottom edge — the same path as a
+  // window resize. Floating alone they covered the top of page 1 (a comic's
+  // title, a scan's first lines). Horizontal continuous keeps its height: it
+  // just starts lower and scrolls on; vertical text's height is its line length.
+  // borderBoxSize, not offsetHeight: Svelte 4 measures offsetHeight with an
+  // injected about:blank iframe; this one uses a ResizeObserver.
+  let bannerStackSize: readonly ResizeObserverSize[] | undefined;
+  $: bannerStackHeight = bannerStackSize?.[0]?.blockSize ?? 0;
+  /** `.reader-banners`' top, below the 2.5rem header slot. */
+  const BANNER_TOP_REM = 3.1;
+  $: bannerReserve = bannerStackHeight
+    ? Math.round(bannerStackHeight + convertRemToPixels(window, BANNER_TOP_REM + 0.5 - 2))
+    : 0;
   let bookTextEditorOpen = false;
   let bookTextEditorSaving = false;
   let bookTextEditorSource = '';
@@ -415,6 +429,12 @@
   let bookTextEditorRecovered = false;
   let bookTextEditorFormat: EditableTextFormat = 'markdown';
   let dictPopupOpen = false;
+  // The lookup card's backdrop eats clicks, but shortcuts still open these
+  // panels behind it — the card then hung over the full-screen gallery.
+  // Edge-triggered: a lookup made while a panel is already up stays open.
+  $: otherPanelOpen =
+    showReaderImageGallery || settingsDrawerOpen || aiDrawerOpen || $highlightSidebarOpen$ || $tocIsOpen$;
+  $: if (otherPanelOpen) dictPopupOpen = false;
   let dictPopupWord = '';
   let dictPopupSentence = '';
   let dictPopupX = 0;
@@ -429,12 +449,6 @@
   const queuedReaderImageGalleryPictures = new Map<string, boolean>();
   const fontFeatureSettings = [
     $enableVerticalFontKerning$ && '"vkrn"',
-  // The lookup card's backdrop eats clicks, but shortcuts still open these
-  // panels behind it — the card then hung over the full-screen gallery.
-  // Edge-triggered: a lookup made while a panel is already up stays open.
-  $: otherPanelOpen =
-    showReaderImageGallery || settingsDrawerOpen || aiDrawerOpen || $highlightSidebarOpen$ || $tocIsOpen$;
-  $: if (otherPanelOpen) dictPopupOpen = false;
     $enableFontVPAL$ && '"vpal"'
   ]
     .filter((f) => !!f && $verticalMode$)
@@ -3002,21 +3016,25 @@ ${$t('reader.ttsFailed.hint')}`
   on:click={() => (showHeader = true)}
   on:keyup={activateOnKeyup}
 ></div>
-{#if $rawBookData$ && isScannedPdf($rawBookData$)}
-  <PdfOcrBanner
-    book={$rawBookData$}
-    on:updated={() => window.location.reload()}
-  />
-{/if}
-{#if $rawBookData$ && isComicBook($rawBookData$)}
-  <ComicOverlay title={$rawBookData$.title} on:hasTranslation={() => (comicHasTranslation = true)} />
-  {#if !comicHasTranslation}
+<!-- writing-horizontal-tb: under vertical text, inset-inline would stretch
+     the stack top to bottom and the reader would reserve the whole screen. -->
+<div class="reader-banners writing-horizontal-tb" bind:borderBoxSize={bannerStackSize}>
+  {#if $rawBookData$ && isScannedPdf($rawBookData$)}
+    <PdfOcrBanner
+      book={$rawBookData$}
+      on:updated={() => window.location.reload()}
+    />
+  {/if}
+  {#if $rawBookData$ && isComicBook($rawBookData$) && !comicHasTranslation}
     <ComicTranslateBanner
       bookId={$rawBookData$.id}
       bookTitle={$rawBookData$.title}
       on:translate={() => leaveReader(`${mergeEntries.TRANSLATE.routeId}?bookId=${$rawBookData$?.id || ''}`, false)}
     />
   {/if}
+</div>
+{#if $rawBookData$ && isComicBook($rawBookData$)}
+  <ComicOverlay title={$rawBookData$.title} on:hasTranslation={() => (comicHasTranslation = true)} />
 {/if}
 {#if imageZoomMode}
   <BookImageZoom />
@@ -3167,61 +3185,63 @@ ${$t('reader.ttsFailed.hint')}`
     />
   {/if}
   <StyleSheetRenderer styleSheet={$bookData$.styleSheet} />
-  <BookReader
-    htmlContent={$bookData$.htmlContent}
-    language={effectiveLanguage}
-    width={$containerViewportWidth$ ?? 0}
-    height={$containerViewportHeight$ ?? 0}
-    {fontFeatureSettings}
-    {verticalTextOrientation}
-    prioritizeReaderStyles={$prioritizeReaderStyles$}
-    enableTextJustification={$enableTextJustification$}
-    enableTextWrapPretty={$enableTextWrapPretty$}
-    verticalMode={$verticalMode$}
-    fontColor={$themeOption$?.fontColor}
-    backgroundColor={$backgroundColor$}
-    hintFuriganaFontColor={$themeOption$?.hintFuriganaFontColor}
-    hintFuriganaShadowColor={$themeOption$?.hintFuriganaShadowColor}
-    fontFamilyGroupOne={$fontFamilyGroupOne$}
-    fontFamilyGroupTwo={$fontFamilyGroupTwo$}
-    fontWeight={$fontWeight$}
-    fontSize={$fontSize$}
-    lineHeight={$lineHeight$}
-    textIndentation={$textIndentation$}
-    textMarginMode={$textMarginMode$}
-    textMarginValue={$textMarginValue$}
-    hideSpoilerImage={$hideSpoilerImage$}
-    hideFurigana={$hideFurigana$}
-    furiganaStyle={$furiganaStyle$}
-    viewMode={$viewMode$}
-    secondDimensionMaxValue={$secondDimensionMaxValue$}
-    {firstDimensionMargin}
-    autoPositionOnResize={$autoPositionOnResize$}
-    avoidPageBreak={$avoidPageBreak$}
-    pageColumns={$pageColumns$}
-    autoBookmark={$autoBookmark$}
-    autoBookmarkTime={$autoBookmarkTime$}
-    multiplier={$multiplier$}
-    bind:exploredCharCount
-    bind:bookCharCount
-    bind:isBookmarkScreen
-    bind:bookmarkData
-    bind:autoScroller
-    bind:autoReader
-    bind:currentSectionIndex
-    bind:sectionStartCharCount
-    bind:bookmarkManager
-    bind:pageManager
-    bind:customReadingPoint
-    bind:customReadingPointTop
-    bind:customReadingPointLeft
-    bind:customReadingPointScrollOffset
-    bind:customReadingPointRange
-    bind:showCustomReadingPoint
-    on:bookmark={() => bookmarkPage()}
-    on:trackerPause={() => pauseTracker(true)}
-    on:contentChange={() => scheduleHighlightRender($hlStore$)}
-  />
+  <div style:padding-top={bannerReserve ? `${bannerReserve}px` : null}>
+    <BookReader
+      htmlContent={$bookData$.htmlContent}
+      language={effectiveLanguage}
+      width={$containerViewportWidth$ ?? 0}
+      height={($containerViewportHeight$ ?? 0) - (isPaginated || $verticalMode$ ? bannerReserve : 0)}
+      {fontFeatureSettings}
+      {verticalTextOrientation}
+      prioritizeReaderStyles={$prioritizeReaderStyles$}
+      enableTextJustification={$enableTextJustification$}
+      enableTextWrapPretty={$enableTextWrapPretty$}
+      verticalMode={$verticalMode$}
+      fontColor={$themeOption$?.fontColor}
+      backgroundColor={$backgroundColor$}
+      hintFuriganaFontColor={$themeOption$?.hintFuriganaFontColor}
+      hintFuriganaShadowColor={$themeOption$?.hintFuriganaShadowColor}
+      fontFamilyGroupOne={$fontFamilyGroupOne$}
+      fontFamilyGroupTwo={$fontFamilyGroupTwo$}
+      fontWeight={$fontWeight$}
+      fontSize={$fontSize$}
+      lineHeight={$lineHeight$}
+      textIndentation={$textIndentation$}
+      textMarginMode={$textMarginMode$}
+      textMarginValue={$textMarginValue$}
+      hideSpoilerImage={$hideSpoilerImage$}
+      hideFurigana={$hideFurigana$}
+      furiganaStyle={$furiganaStyle$}
+      viewMode={$viewMode$}
+      secondDimensionMaxValue={$secondDimensionMaxValue$}
+      {firstDimensionMargin}
+      autoPositionOnResize={$autoPositionOnResize$}
+      avoidPageBreak={$avoidPageBreak$}
+      pageColumns={$pageColumns$}
+      autoBookmark={$autoBookmark$}
+      autoBookmarkTime={$autoBookmarkTime$}
+      multiplier={$multiplier$}
+      bind:exploredCharCount
+      bind:bookCharCount
+      bind:isBookmarkScreen
+      bind:bookmarkData
+      bind:autoScroller
+      bind:autoReader
+      bind:currentSectionIndex
+      bind:sectionStartCharCount
+      bind:bookmarkManager
+      bind:pageManager
+      bind:customReadingPoint
+      bind:customReadingPointTop
+      bind:customReadingPointLeft
+      bind:customReadingPointScrollOffset
+      bind:customReadingPointRange
+      bind:showCustomReadingPoint
+      on:bookmark={() => bookmarkPage()}
+      on:trackerPause={() => pauseTracker(true)}
+      on:contentChange={() => scheduleHighlightRender($hlStore$)}
+    />
+  </div>
   {$initBookmarkData$ ?? ''}
   {$setBackgroundColor$ ?? ''}
   {$setWritingMode$ ?? ''}
@@ -3551,6 +3571,24 @@ ${$t('reader.ttsFailed.hint')}`
 />
 
 <style lang="scss">
+  // Top is BANNER_TOP_REM: below the 2.5rem reader header, not over its book
+  // title. A column so an OCR banner and its correction banner stack instead
+  // of overlapping; the strip itself lets clicks through to the page.
+  .reader-banners {
+    position: fixed;
+    top: calc(env(safe-area-inset-top, 0px) + 3.1rem);
+    inset-inline: 0;
+    z-index: 25;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
+    pointer-events: none;
+    > :global(*) {
+      pointer-events: auto;
+    }
+  }
+
   // Visual page-flip hint that fades in when the cursor enters the edge
   // tap zone. Pure UX: the wider invisible button under it handles the
   // actual click. `pointer-events: none` keeps it out of selection / drag

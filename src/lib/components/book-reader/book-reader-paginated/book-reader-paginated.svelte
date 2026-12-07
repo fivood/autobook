@@ -980,6 +980,30 @@
     }
   }
 
+  // A page image (comic, scan, PDF page) is a section of its own, so in a
+  // two-column spread — auto columns past 1000px — a comic sat in the left
+  // column beside an empty right half, and a text PDF's page broke away from
+  // its label into the right column and ran off the bottom. One column the
+  // full page wide centres it; the page step is width + gap either way, so
+  // pagination math is unchanged.
+  :global(.book-content--writing-horizontal-rl .book-content-container:has(img.book-page-image)) {
+    column-count: 1;
+    column-width: var(--book-content-child-width);
+    --book-content-image-max-width: var(--book-content-child-width);
+    :global(.pdf-page-label) {
+      text-align: center;
+    }
+  }
+  // The shell sizes by width × its aspect-ratio, so a full-width column made a
+  // portrait page twice the column's height. Cap the width at what the height
+  // allows (the label above takes ~2.1em, like the rule for bare page images).
+  :global(.book-content--writing-horizontal-rl .book-content-container .pdf-page-shell) {
+    max-width: min(
+      100%,
+      calc((var(--book-content-child-height, 95vh) - 3.5em) * var(--pdf-page-ratio, 1))
+    );
+  }
+
   .book-content {
     :global(svg),
     :global(img:not(.pdf-page-img)) {

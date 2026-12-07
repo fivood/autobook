@@ -161,7 +161,7 @@
       <div class="text">
         <div class="title">{$t('ocrBanner.running', { page: jobForThisBook.progress.page, total: jobForThisBook.progress.total })}</div>
         {#if jobForThisBook.progress.text}
-          <div class="meta">{jobForThisBook.progress.text.slice(0, 80)}…</div>
+          <div class="meta live">{jobForThisBook.progress.text.slice(0, 80)}…</div>
         {:else}
           <div class="meta">{$t('ocrBanner.runningHint')}</div>
         {/if}
@@ -290,18 +290,13 @@
 {/if}
 
 <style>
+  /* Placed by the reader's `.reader-banners` stack, which also makes the
+     page give up the space under it. */
   .banner {
-    position: fixed;
-    top: env(safe-area-inset-top, 0px);
-    left: 50%;
-    transform: translateX(-50%);
-    z-index: 25;
     display: flex;
     align-items: center;
     gap: 0.6rem;
     max-width: 90vw;
-    /* Below the 2.5rem reader header, not over its book title. */
-    margin-top: 3.1rem;
     padding: 0.6rem 1rem;
     border-radius: 0.6rem;
     background: var(--menu-background);
@@ -313,6 +308,9 @@
   .text { flex: 1; min-width: 0; }
   .title { font-weight: 600; }
   .meta { font-size: var(--fs-caption); color: var(--menu-muted); margin-top: 0.15rem; }
+  /* One line: the reader reserves the banner's height, and recognised text
+     wrapping differently page by page would re-lay out the book each time. */
+  .meta.live { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .lang select {
     background-color: color-mix(in srgb, currentColor 8%, transparent);
     color: inherit;

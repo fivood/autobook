@@ -35,6 +35,11 @@ export function pdfPageShell(root: HTMLElement) {
   function attach(shell: HTMLElement) {
     if (observed.has(shell)) return;
     observed.add(shell);
+    // For CSS that has to size the shell by height (the paginated reader);
+    // its inline aspect-ratio cannot be read back as a number there.
+    const w = Number(shell.dataset.pageW);
+    const h = Number(shell.dataset.pageH);
+    if (w && h) shell.style.setProperty('--pdf-page-ratio', String(w / h));
     ro.observe(shell);
     applyScale(shell);
   }
