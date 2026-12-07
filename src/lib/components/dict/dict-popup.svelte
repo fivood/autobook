@@ -192,9 +192,12 @@
 
 <!-- svelte-ignore a11y-click-events-have-key-events -->
 <!-- svelte-ignore a11y-no-static-element-interactions -->
-<div class="fixed inset-0 z-[80]" on:click|self={() => dispatch('close')} />
+<!-- Above reader chrome (header, FABs, comic overlay ≤ z-40), below the
+     full-screen panels and drawers (z-60+): it is a transient lookup card,
+     not a dialog. -->
+<div class="fixed inset-0 z-50" on:click|self={() => dispatch('close')} />
 <div
-  class="fixed z-[81] flex max-h-[60vh] w-[380px] flex-col rounded-lg border border-current/20 shadow-2xl"
+  class="fixed z-[51] flex max-h-[60vh] w-[380px] flex-col rounded-lg border border-current/20 shadow-2xl"
   style="left:{popX}px;top:{popY}px;background:var(--background-color,#fff);color:var(--font-color,#333);"
 >
   <div class="flex items-center gap-2 border-b border-current/10 px-3 py-2">

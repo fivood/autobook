@@ -429,6 +429,12 @@
   const queuedReaderImageGalleryPictures = new Map<string, boolean>();
   const fontFeatureSettings = [
     $enableVerticalFontKerning$ && '"vkrn"',
+  // The lookup card's backdrop eats clicks, but shortcuts still open these
+  // panels behind it — the card then hung over the full-screen gallery.
+  // Edge-triggered: a lookup made while a panel is already up stays open.
+  $: otherPanelOpen =
+    showReaderImageGallery || settingsDrawerOpen || aiDrawerOpen || $highlightSidebarOpen$ || $tocIsOpen$;
+  $: if (otherPanelOpen) dictPopupOpen = false;
     $enableFontVPAL$ && '"vpal"'
   ]
     .filter((f) => !!f && $verticalMode$)
@@ -2061,7 +2067,9 @@ ${$t('reader.ttsFailed.hint')}`
    */
   function closeTopPanel(): boolean {
     let opener = '';
-    if (settingsDrawerOpen) {
+    if (dictPopupOpen) {
+      dictPopupOpen = false;
+    } else if (settingsDrawerOpen) {
       settingsDrawerOpen = false;
       opener = tImmediate('reader.readingSettings');
     } else if (aiDrawerOpen) {
