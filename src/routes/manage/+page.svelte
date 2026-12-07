@@ -327,8 +327,7 @@
     ev.dataTransfer.effectAllowed = 'copy';
   }
 
-  async function addSelectedToFolder(folderId: number) {
-    const ids = Array.from(selectedBookIds);
+  async function addToFolder(ids: BookCardId[], folderId: number) {
     await addBooksToFolder(ids, folderId);
     flashToast(tImmediate('manager.toast.addedToFolder', { n: ids.length }));
   }
@@ -354,8 +353,8 @@
    * screen. One button rather than two: the archive view is the only place
    * un-archiving makes sense, and the only place archiving does not.
    */
-  async function toggleArchiveForSelection() {
-    const titles = titlesForIds(selectedBookIds);
+  async function toggleArchive(ids: BookCardId[]) {
+    const titles = titlesForIds(ids);
     if (!titles.length) return;
     const restoring = $activeFolderFilter$ === ARCHIVED_FILTER;
     // Leave select mode before the await, not after. The books vanish from
@@ -588,64 +587,49 @@
    * how you start over.
    */
   /**
-   * Right-click menu. Right-clicking a book that is not in the current
-   * selection makes it the selection first — the menu always acts on what is
-   * ticked, and a menu that silently acted on something else would be the
-   * worst possible surprise next to 删除.
+   * Right-click menu, with the books it acts on. Outside multi-select that is
+   * just the clicked book, and the library stays as it was: the right-click
+   * used to switch multi-select on so the menu had a selection to act on,
+   * which put the 全选 / 加入分类 bar up over the library at the same moment
+   * as the menu — and every way of closing the menu then had to
+   * remember to switch it back off. Inside multi-select a book that is not
+   * ticked becomes the selection first: the menu acts on what is ticked, and
+   * a menu that silently acted on something else would be the worst possible
+   * surprise next to 删除.
    */
-  let contextMenu: { x: number; y: number } | null = null;
+  let contextMenu: { x: number; y: number; ids: BookCardId[] } | null = null;
   /** 加入分类 expanded in the right-click menu. */
   let contextMenuFoldersOpen = false;
-  /**
-   * The right-click turned multi-select on, rather than the user. It goes back
-   * off when the menu closes without a pick, and once nothing is ticked any
-   * more (after 删除 / 移出此分类): otherwise a look at the menu left the
-   * library in a mode where the next click on a book ticks it instead of
-   * opening it, with an emptied top bar as the only sign. Not right after
-   * every pick — 导出 reads the selection later, from its dialog.
-   */
-  let contextMenuStartedSelectMode = false;
-  // Called from `$:` rather than written inline, so the reactive graph sees
-  // only the argument: inline, selectMode → flag → selectMode is a cycle.
-  function forgetContextSelection(on: boolean) {
-    if (!on) contextMenuStartedSelectMode = false;
-  }
-  function leaveContextSelectionWhenEmpty(ids: ReadonlySet<BookCardId>) {
-    if (contextMenuStartedSelectMode && selectMode && !ids.size) selectMode = false;
-  }
-  $: forgetContextSelection(selectMode);
-  $: leaveContextSelectionWhenEmpty(selectedBookIds);
 
   function openContextMenu(id: BookCardId, x: number, y: number) {
-    if (!selectedBookIds.has(id)) {
-      if (!selectMode) contextMenuStartedSelectMode = true;
-      selectMode = true;
+    if (selectMode && !selectedBookIds.has(id)) {
       selectedBookIds = new Set([id]);
       selectionAnchorId = id;
     }
     contextMenuFoldersOpen = false;
     // Kept inside the window by use:keepInViewport, from the menu's real size.
-    contextMenu = { x, y };
+    contextMenu = { x, y, ids: selectMode ? Array.from(selectedBookIds) : [id] };
   }
 
   function dismissContextMenu() {
     contextMenu = null;
-    if (contextMenuStartedSelectMode) selectMode = false;
   }
 
-  /** `keepSelection`: the action reads the selection after it returns (导出's dialog). */
-  async function runFromContextMenu(action: () => unknown, keepSelection = false) {
+  function runFromContextMenu(action: (ids: BookCardId[]) => unknown) {
+    const ids = contextMenu?.ids ?? [];
     contextMenu = null;
-    await action();
-    // Awaited so a 取消 in the action's own confirm counts as the end too:
-    // 删除 → 取消 used to leave 「已选 1 本」 and the batch bar behind.
-    if (!keepSelection && contextMenuStartedSelectMode) selectMode = false;
+    action(ids);
   }
 
-  function selectionToStatistics() {
-    $preFilteredTitlesForStatistics$ = new Set(
-      $bookCards$.filter((card) => selectedBookIds.has(card.id)).map((book) => book.title)
-    );
+  /** The menu's 进入多选: the deliberate way in, with this book already ticked. */
+  function startSelectingFrom(id: BookCardId) {
+    selectMode = true;
+    selectedBookIds = new Set([id]);
+    selectionAnchorId = id;
+  }
+
+  function statisticsFor(ids: BookCardId[]) {
+    $preFilteredTitlesForStatistics$ = new Set(titlesForIds(ids));
     goto(`${pagePath}${mergeEntries.STATISTICS.routeId}`);
   }
 
@@ -1423,14 +1407,16 @@
     ]);
   }
 
-  function onReplicateData() {
+  /** Books the export dialog's 导出 acts on, fixed when the dialog opens. */
+  let exportBookIds: BookCardId[] = [];
+
+  function onReplicateData(ids: BookCardId[]) {
+    exportBookIds = ids;
     dialogManager.dialogs$.next([{ component: BookExportDialog, disableCloseOnClick: true }]);
   }
 
-  async function onDeleteStatistics() {
-    const titles = $bookCards$
-      .filter((card) => selectedBookIds.has(card.id))
-      .map((book) => book.title);
+  async function onDeleteStatistics(ids: BookCardId[]) {
+    const titles = titlesForIds(ids);
 
     let wasCanceled = false;
 
@@ -1558,7 +1544,7 @@
           $readingGoalsMergeMode$
         )
       );
-      const books = $bookCards$.filter((card) => selectedBookIds.has(card.id));
+      const books = $bookCards$.filter((card) => exportBookIds.includes(card.id));
       const error = await replicateData(
         handlers[0],
         handlers[1],
@@ -1662,7 +1648,7 @@
         type="button"
         class="selection-action"
         title={$t('manager.exportMenu')}
-        on:click={onReplicateData}
+        on:click={() => onReplicateData(Array.from(selectedBookIds))}
       >
         <Fa icon={faCloudArrowUp} />
         {$t('manager.exportMenu')}
@@ -1680,7 +1666,7 @@
         type="button"
         class="selection-action"
         title={$t('manager.viewStatistics')}
-        on:click={selectionToStatistics}
+        on:click={() => statisticsFor(Array.from(selectedBookIds))}
       >
         <Fa icon={faChartLine} />
         {$t('manager.action.stats')}
@@ -1689,7 +1675,7 @@
         type="button"
         class="selection-action"
         title={$t('manager.deleteStatistics')}
-        on:click={onDeleteStatistics}
+        on:click={() => onDeleteStatistics(Array.from(selectedBookIds))}
       >
         <Fa icon={faCalendarXmark} />
         {$t('manager.action.deleteStats')}
@@ -1700,7 +1686,7 @@
         title={$activeFolderFilter$ === ARCHIVED_FILTER
           ? $t('manager.unarchiveBooks')
           : $t('manager.archiveBooks')}
-        on:click={toggleArchiveForSelection}
+        on:click={() => toggleArchive(Array.from(selectedBookIds))}
       >
         <Fa icon={$activeFolderFilter$ === ARCHIVED_FILTER ? faBoxOpen : faBoxArchive} />
         {$activeFolderFilter$ === ARCHIVED_FILTER
@@ -1737,14 +1723,28 @@
       use:clickOutside={dismissContextMenu}
       use:keepInViewport
     >
-      {#if selectedBookIds.size === 1}
+      {#if contextMenu.ids.length === 1}
+        <!-- Leaves multi-select first: in it, onBookClick ticks rather than opens. -->
         <div
           tabindex="0"
           role="button"
           class="menu-item"
-          on:click={() => runFromContextMenu(() => onBookClick([...selectedBookIds][0]))}
+          on:click={() =>
+            runFromContextMenu(([id]) => {
+              selectMode = false;
+              onBookClick(id);
+            })}
           on:keyup={activateOnKeyup}
         >{$t('manager.context.open')}</div>
+      {/if}
+      {#if !selectMode}
+        <div
+          tabindex="0"
+          role="button"
+          class="menu-item"
+          on:click={() => runFromContextMenu(([id]) => startSelectingFrom(id))}
+          on:keyup={activateOnKeyup}
+        >{$t('manager.selectMode.enter')}</div>
       {/if}
       <!--
         Categories behind one expandable row rather than a row each: the menu
@@ -1769,7 +1769,7 @@
               tabindex="0"
               role="button"
               class="menu-item context-menu-nested"
-              on:click={() => runFromContextMenu(() => addSelectedToFolder(folder.id))}
+              on:click={() => runFromContextMenu((ids) => addToFolder(ids, folder.id))}
               on:keyup={activateOnKeyup}
             >{folder.name}</div>
           {/each}
@@ -1779,7 +1779,7 @@
         tabindex="0"
         role="button"
         class="menu-item"
-        on:click={() => runFromContextMenu(onReplicateData, true)}
+        on:click={() => runFromContextMenu(onReplicateData)}
         on:keyup={activateOnKeyup}
       >{$t('manager.exportMenu')}</div>
       <!-- Not storage-gated either; see the selection bar above. -->
@@ -1787,7 +1787,7 @@
         tabindex="0"
         role="button"
         class="menu-item"
-        on:click={() => runFromContextMenu(selectionToStatistics)}
+        on:click={() => runFromContextMenu(statisticsFor)}
         on:keyup={activateOnKeyup}
       >{$t('manager.action.stats')}</div>
       <div
@@ -1801,7 +1801,7 @@
         tabindex="0"
         role="button"
         class="menu-item"
-        on:click={() => runFromContextMenu(toggleArchiveForSelection)}
+        on:click={() => runFromContextMenu(toggleArchive)}
         on:keyup={activateOnKeyup}
       >
         {$activeFolderFilter$ === ARCHIVED_FILTER
@@ -1814,7 +1814,7 @@
           role="button"
           class="menu-item"
           title={$t('manager.removeFromFolderTitle')}
-          on:click={() => runFromContextMenu(() => removeFromCurrentFolder(Array.from(selectedBookIds)))}
+          on:click={() => runFromContextMenu(removeFromCurrentFolder)}
           on:keyup={activateOnKeyup}
         >{$t('manager.action.removeFromFolder')}</div>
       {/if}
@@ -1822,7 +1822,7 @@
         tabindex="0"
         role="button"
         class="menu-item menu-item-danger"
-        on:click={() => runFromContextMenu(() => confirmAndDeleteBooks(Array.from(selectedBookIds)))}
+        on:click={() => runFromContextMenu(confirmAndDeleteBooks)}
         on:keyup={activateOnKeyup}
       >{$t('manager.action.delete')}</div>
     </div>
@@ -1861,7 +1861,7 @@
         {#each $folders$ as folder (folder.id)}
           <button
             class="inline-flex h-8 items-center rounded-full border border-current/40 px-3 text-secondary hover-soft"
-            on:click={() => addSelectedToFolder(folder.id)}
+            on:click={() => addToFolder(Array.from(selectedBookIds), folder.id)}
           >
             + {folder.name}
           </button>
