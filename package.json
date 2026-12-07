@@ -1,6 +1,6 @@
 {
   "name": "ebook-reader-desktop",
-  "version": "1.61.5",
+  "version": "1.61.6",
   "type": "module",
   "private": true,
   "scripts": {
