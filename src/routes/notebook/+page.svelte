@@ -480,7 +480,7 @@
     if (selectedView !== 'all') {
       const label =
         selectedView === 'unfiled'
-          ? '未归档'
+          ? '未分类'
           : selectedView === 'standalone'
             ? '独立笔记'
             : folders.find((f) => `folder:${f.id}` === selectedView)?.name || selectedView;
