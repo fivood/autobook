@@ -175,7 +175,38 @@
  * here so the loaded HTML inside the reader picks them up; .md-* / .hljs /
  * .katex selectors all resolve against this global sheet. */
 @import 'katex/dist/katex.min.css';
-@import 'highlight.js/styles/github.css';
+
+/* highlight.js tokens: each hue mixed half-and-half into the text colour, so
+ * dark text darkens it on a light theme and light text lightens it on a dark
+ * one. The stock themes this replaces (github here, atom-one-dark in the
+ * reader, fighting over load order) were each built for one fixed background;
+ * under a translucent black block on the cream sage-green page, function names
+ * came out blue-on-grey at about 2:1. Mid-luminance hues keep every built-in
+ * theme at ≥ 3.3:1, ≥ 70% of the body text's own contrast. */
+.hljs {
+  color: inherit;
+  background: transparent;
+  .hljs-comment, .hljs-quote { color: color-mix(in srgb, currentColor 70%, transparent); font-style: italic; }
+  .hljs-keyword, .hljs-selector-tag, .hljs-doctag, .hljs-template-tag, .hljs-meta .hljs-keyword {
+    color: color-mix(in srgb, #a05cd6 50%, currentColor);
+  }
+  .hljs-string, .hljs-regexp, .hljs-addition, .hljs-meta .hljs-string, .hljs-char.escape_ {
+    color: color-mix(in srgb, #3f9a3c 50%, currentColor);
+  }
+  .hljs-title, .hljs-section, .hljs-name, .hljs-selector-id, .hljs-selector-class {
+    color: color-mix(in srgb, #3a7bd5 50%, currentColor);
+  }
+  .hljs-number, .hljs-literal, .hljs-symbol, .hljs-bullet, .hljs-attr, .hljs-attribute,
+  .hljs-variable, .hljs-template-variable, .hljs-selector-attr, .hljs-selector-pseudo, .hljs-link {
+    color: color-mix(in srgb, #b87a00 50%, currentColor);
+  }
+  .hljs-built_in, .hljs-type, .hljs-title.class_, .hljs-meta, .hljs-property {
+    color: color-mix(in srgb, #1489a8 50%, currentColor);
+  }
+  .hljs-deletion { color: color-mix(in srgb, #d4493c 50%, currentColor); }
+  .hljs-emphasis { font-style: italic; }
+  .hljs-strong, .hljs-section { font-weight: 600; }
+}
 
 /* ---------------------------------------------------------------------------
    Settings type scale + button language.
@@ -490,7 +521,7 @@ option {
     padding: 0.9em 1em;
     border-radius: 6px;
     overflow-x: auto;
-    background: #f6f8fa;
+    background: color-mix(in srgb, currentColor 7%, transparent);
     code { background: transparent; padding: 0; }
   }
   table {
