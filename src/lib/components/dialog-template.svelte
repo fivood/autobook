@@ -21,6 +21,10 @@
   manual entry form's book-info section was enough). Capping at 72vh keeps the
   top edge on screen at 2vh in the worst case, and only the content scrolls so
   the title and the buttons stay put.
+
+  The 2px bottom padding is room for `.btn-text::after`, which reaches 2px past
+  the button to make a 32px hit target: as the content's last row that counted
+  as overflow and put a scrollbar on a dialog that fit.
 -->
 <section
   role="dialog"
@@ -29,7 +33,7 @@
   style="background-color: {resolved.backgroundColor || '#fff'}; color: {resolved.fontColor || '#000'};"
 >
   <h2 class="mb-4 shrink-0 text-title font-medium"><slot name="header" /></h2>
-  <div class="min-h-0 flex-1 overflow-y-auto"><slot name="content" /></div>
+  <div class="min-h-0 flex-1 overflow-y-auto pb-0.5"><slot name="content" /></div>
   <footer class="flex shrink-0 flex-wrap items-center justify-end pt-5">
     <slot name="footer" />
   </footer>

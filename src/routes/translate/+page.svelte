@@ -1119,10 +1119,19 @@
   {:else}
     <section class="rounded-lg border border-current/20 p-4">
       <h2 class="font-medium">{$t('translate.import.title')}</h2>
-      <input class="mt-3 block w-full text-body" type="file" multiple accept=".epub,.html,.htm,.txt,.text,.md,.markdown,.cbz,.cbr" on:change={inspect} />
-      <label class="mt-3 block text-sm"><span class="text-muted">{$t('translate.import.folder')}</span>
-        <input class="mt-1 block w-full" type="file" multiple use:inputAllowDirectory on:change={inspect} />
-      </label>
+      <!-- Buttons over visually hidden inputs: the native widget's 「选择文件」 /
+           「未选择任何文件」 follow WebView2's locale, not the app's, and the
+           folder input said 「选择文件」 too. sr-only keeps them tabbable. -->
+      <div class="mt-3 flex flex-wrap gap-2">
+        <label class="settings-btn cursor-pointer focus-within:ring-2">
+          {$t('translate.import.files')}
+          <input class="sr-only" type="file" multiple accept=".epub,.html,.htm,.txt,.text,.md,.markdown,.cbz,.cbr" on:change={inspect} />
+        </label>
+        <label class="settings-btn cursor-pointer focus-within:ring-2">
+          {$t('translate.import.folder')}
+          <input class="sr-only" type="file" multiple use:inputAllowDirectory on:change={inspect} />
+        </label>
+      </div>
       {#if importQueue.length > 1}
         <div class="mt-3 rounded border border-current/20 p-3 text-sm">
           <p class="text-muted">{$t('translate.import.queued', { n: importQueue.length, name: activeFileName || importQueue[0]?.name || '' })}</p>

@@ -41,6 +41,7 @@ const loadHtmlz = () =>
   import('$lib/functions/file-loaders/htmlz/load-htmlz').then((m) => m.default);
 import { detectSourceFormat } from '$lib/functions/book-format';
 import { logger } from '$lib/data/logger';
+import { tImmediate } from '$lib/i18n';
 import { handleErrorDuringReplication } from '$lib/functions/replication/error-handler';
 import { throwIfAborted } from '$lib/functions/replication/replication-error';
 import {
@@ -255,7 +256,11 @@ export async function importData(
           checkCancelAndProgress(cancelSignal, true, !bookContent.coverImage);
         } catch (error: any) {
           failures.push(
-            handleErrorDuringReplication(error, `Error importing ${currentTitle}: `, [limiter])
+            handleErrorDuringReplication(
+              error,
+              tImmediate('manager.importFailedItem', { name: currentTitle }),
+              [limiter]
+            )
           );
         }
       })
@@ -283,7 +288,7 @@ export async function importData(
 
   const shown = failures.slice(0, MAX_REPORTED_FAILURES);
   if (failures.length > shown.length) {
-    shown.push(`…还有 ${failures.length - shown.length} 个文件失败`);
+    shown.push(tImmediate('manager.importFailedMore', { n: failures.length - shown.length }));
   }
 
   return { error: shown.join('\n'), imported, skipped };

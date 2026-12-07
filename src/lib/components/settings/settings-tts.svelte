@@ -662,7 +662,7 @@
   tooltip={$t('settings.tip.readingStart')}
 >
   <select
-    class="settings-input px-2 py-1 text-sm max-w-[12rem]"
+    class="settings-input px-2 py-1 text-sm"
     bind:value={$ttsStartStrategy$}
   >
     <option value="selection">{$t('settings.value.ttsStart.selection')}</option>
