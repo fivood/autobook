@@ -45,6 +45,9 @@
   .menu-list,
   .menu-panel {
     padding: 0.35rem;
+    /* The theme's accent is usually the menu's own background: a slider in
+       here had an invisible thumb. */
+    --control-accent: var(--menu-foreground);
   }
 
   .menu-item {

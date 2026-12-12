@@ -47,6 +47,7 @@ export default {
   'manager.filter.format': '格式',
   'manager.filter.completion': '完成状态',
   'manager.filter.clearAll': '清除全部筛选',
+  'manager.filter.noMatch': '没有符合筛选条件的书',
   'bookFormat.cbz': '漫画',
   'bookFormat.other': '其他',
   'manager.completion.all': '全部',

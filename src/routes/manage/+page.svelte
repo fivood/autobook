@@ -1925,6 +1925,17 @@
         on:click={() => (searchQuery = '')}
       >{$t('library.search.clear')}</button>
     </div>
+  {:else if $bookCards$?.length && ($libraryFilter$.formats.length || $libraryFilter$.completion !== 'all')}
+    <!-- Same for the format / status filter, and ahead of the empty-folder and
+         empty-archive notes: with a filter on, neither is known to be empty. -->
+    <div class="mt-20 flex flex-col items-center gap-3 text-sm text-muted">
+      <span>{$t('manager.filter.noMatch')}</span>
+      <button
+        type="button"
+        class="settings-btn"
+        on:click={() => ($libraryFilter$ = { formats: [], completion: 'all' })}
+      >{$t('manager.filter.clearAll')}</button>
+    </div>
   {:else if $activeFolderFilter$ === ARCHIVED_FILTER}
     <div class="mt-20 text-center text-sm text-muted">{$t('manager.emptyArchive')}</div>
   {:else if $activeFolderFilter$ !== 'all'}

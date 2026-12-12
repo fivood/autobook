@@ -46,6 +46,7 @@ export default {
   'manager.filter.format': '形式',
   'manager.filter.completion': 'ステータス',
   'manager.filter.clearAll': '絞り込みをクリア',
+  'manager.filter.noMatch': '条件に合う本がありません',
   'bookFormat.cbz': 'コミック',
   'bookFormat.other': 'その他',
   'manager.completion.all': 'すべて',

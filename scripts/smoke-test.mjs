@@ -1981,6 +1981,41 @@ async function searchMissIsNotAnEmptyLibrary() {
 }
 
 /**
+ * Regression (1.61.6): same wrong prompt, reached through the 格式 / 完成状态
+ * filter instead of the search box — 已读 with nothing finished offered
+ * 「点击添加书籍」.
+ */
+async function filterMissIsNotAnEmptyLibrary() {
+  // A format no book has, so the result doesn't depend on this library.
+  await session.evaluate(`(() => {
+    localStorage.setItem('activeFolderFilter', 'all');
+    localStorage.setItem('libraryFilter', JSON.stringify({ formats: ['zz-none'], completion: 'all' }));
+    return 1;
+  })()`);
+  try {
+    await goto('/manage', MANAGE_READY);
+    await pause(800);
+    const out = await session.evaluate(`(async () => {
+      const text = document.body.innerText;
+      const clear = [...document.querySelectorAll('button')].find((b) => b.innerText.trim() === '清除全部筛选');
+      clear?.click();
+      await new Promise((r) => setTimeout(r, 400));
+      return {
+        importPrompt: text.includes('点击添加书籍'),
+        noMatch: text.includes('没有符合筛选条件的书'),
+        booksBack: document.querySelectorAll('.book-grid-item').length
+      };
+    })()`);
+    if (out.importPrompt) throw new Error('a filter miss shows the empty-library import prompt');
+    if (!out.noMatch) throw new Error('no 「没有符合筛选条件的书」 message');
+    if (!out.booksBack) throw new Error('清除全部筛选 did not bring the books back');
+    return `提示「没有符合筛选条件的书」，清除后 ${out.booksBack} 本回来`;
+  } finally {
+    await session.evaluate(`(() => { localStorage.removeItem('libraryFilter'); return 1; })()`);
+  }
+}
+
+/**
  * Regression (1.61.5 usage test): the format filter read only the title's
  * extension, which EPUB / MOBI / PDF / comic imports drop (TXT and MD keep
  * it), so picking PDF showed 0 books under a grid of PDF badges. The book is
@@ -2234,6 +2269,7 @@ try {
     ['设置抽屉：V 不在后台朗读，Esc 关闭并还焦点', settingsDrawerOwnsItsKeys],
     ['书库：右键删除→取消后回到普通模式', deleteCancelLeavesSelectMode, { modes: ONCE }],
     ['书库：没搜到时不显示导入提示', searchMissIsNotAnEmptyLibrary, { modes: ONCE }],
+    ['书库：筛选没结果时不显示导入提示', filterMissIsNotAnEmptyLibrary, { modes: ONCE }],
     ['书库：按格式筛选认得出去掉扩展名的书', formatFilterFindsTheBadgedBook, { modes: ONCE }],
     ['书库：悬停浮窗在右键时收起', rightClickDropsHoverPopover, { modes: ONCE }],
     ['书签：手动书签不被自动书签覆盖，R 能回去', manualBookmarkSurvivesAutoSave],
