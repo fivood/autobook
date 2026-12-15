@@ -24,7 +24,12 @@ const config = {
   // tauri.conf.json's devUrl fails loud instead of silently 404-ing.
   server: {
     port: 5281,
-    strictPort: true
+    strictPort: true,
+    // Dev only: compile every page right after start instead of on its first
+    // visit — the first switch to 设置 took 3 s in dev (0.15 s when built).
+    warmup: {
+      clientFiles: ['./src/routes/**/+page.svelte', './src/routes/+layout.svelte']
+    }
   },
   define: {
     __APP_VERSION__: JSON.stringify(pkgVersion)

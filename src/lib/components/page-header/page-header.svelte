@@ -20,6 +20,7 @@
   import NavStrip from '$lib/components/page-header/nav-strip.svelte';
   import { mergeEntries, NAV_DESTINATIONS } from '$lib/components/merged-header-icon/merged-entries';
   import { baseHeaderClasses, baseIconClasses, translateXHeaderFa } from '$lib/css-classes';
+  import { pagePath } from '$lib/data/env';
   import { t } from '$lib/i18n';
 
   /** Identity of a page that is not in NavStrip (更新历史); the strip's
@@ -29,13 +30,16 @@
   /**
    * The back arrow goes back in history (see back-nav.ts), so opening the
    * notebook mid-book returns you to the book. Hidden when there is nothing
-   * behind this page — the first one after launch.
+   * behind this page — the first one after launch — and when the way back is
+   * one of NavStrip's pages: switching 书库 → 设置 → 翻译 put an arrow beside
+   * the strip that only repeated one of its entries.
    */
   let backLink = '';
 
   afterNavigate(() => {
-    const previous = previousPage();
-    backLink = previous ?? '';
+    const previous = previousPage() ?? '';
+    const path = previous.slice(pagePath.length).split('?')[0];
+    backLink = NAV_DESTINATIONS.some((destination) => destination.routeId === path) ? '' : previous;
   });
 
   $: inNav = NAV_DESTINATIONS.some((destination) => destination.routeId === $page.route.id);
