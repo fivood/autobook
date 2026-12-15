@@ -222,6 +222,20 @@
     if (to?.url) recordHistoryEntry(to.url);
   });
 
+  /** What Rust has to say about this launch's data-folder move or fallback
+   * (data moved, move failed, custom folder missing). */
+  async function showWebviewNotice() {
+    try {
+      const { invoke } = await import('@tauri-apps/api/core');
+      const notice = await invoke<string | null>('take_webview_notice');
+      if (!notice) return;
+      const { message } = await import('@tauri-apps/plugin-dialog');
+      await message(notice, { title: 'AutoBook' });
+    } catch (err) {
+      console.warn('[webview-dir] notice failed', err);
+    }
+  }
+
   onMount(async () => {
     // Track PaddleOCR model downloads so the model manager can show
     // "downloaded" without a cache-storage handle.
@@ -233,6 +247,7 @@
 
     syncAlwaysOnTop();
     setupNativeMenus();
+    showWebviewNotice();
 
     // Books opened via file association / CLI: queue paths and land on the
     // manager, which performs the actual import.

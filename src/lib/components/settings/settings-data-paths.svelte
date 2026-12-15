@@ -26,6 +26,10 @@
     defaultFsRoot: string;
     isDefaultFsRoot: boolean;
     fsRootOverlapsInstall: boolean;
+    webviewDataDir: string;
+    webviewBytes: number;
+    isDefaultWebviewDir: boolean;
+    canMoveWebviewDir: boolean;
   }
 
   let paths: DataPaths | undefined;
@@ -180,6 +184,52 @@
     void defaultRoot;
   }
 
+  /** The library's own data (IndexedDB + Local Storage) — Rust moves it on
+   * the next launch, since WebView2 holds it open while the app runs. */
+  async function pickWebviewDir() {
+    if (!paths) return;
+    busy = true;
+    try {
+      const { invoke } = await import('@tauri-apps/api/core');
+      const picked = await invoke<string | null>('pick_webview_dir', {
+        title: tImmediate('dataPaths.webview.pickTitle')
+      });
+      if (picked) await confirmWebviewMove(`${picked}\\EBWebView`, false);
+    } catch (err: any) {
+      message = tImmediate('dataPaths.pickFail', { err: err?.message || err });
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function confirmWebviewMove(to: string, toDefault: boolean) {
+    const ok = await new Promise<boolean>((resolver) => {
+      dialogManager.dialogs$.next([
+        {
+          component: ConfirmDialog,
+          props: {
+            dialogHeader: tImmediate('dataPaths.webview.confirmTitle'),
+            dialogMessage: tImmediate('dataPaths.webview.confirmBody', {
+              size: formatBytes(paths?.webviewBytes ?? 0),
+              to
+            }),
+            contentStyles: 'white-space: pre-line;',
+            disableCloseOnClick: true,
+            resolver: (wasCanceled: boolean) => resolver(!wasCanceled)
+          },
+          disableCloseOnClick: true
+        }
+      ]);
+    });
+    if (!ok) return;
+    try {
+      const { invoke } = await import('@tauri-apps/api/core');
+      await invoke('schedule_webview_move', { toDefault });
+    } catch (err: any) {
+      message = tImmediate('dataPaths.migrateFail', { err: err?.message || err });
+    }
+  }
+
   function clearAll() {
     const header = tImmediate('dataPaths.clearAll');
     dialogManager.dialogs$.next([
@@ -310,7 +360,10 @@
 
       <div class="row">
         <div class="label">{$t('dataPaths.section.library.label')}</div>
-        <div class="meta">{$t('dataPaths.meta.idb', { size: formatBytes(paths.indexeddbBytes), n: paths.indexeddbDirs.length })}</div>
+        <div class="meta">
+          {$t('dataPaths.meta.idb', { size: formatBytes(paths.indexeddbBytes), n: paths.indexeddbDirs.length })}
+          {#if !paths.isDefaultWebviewDir}· {$t('dataPaths.webview.custom')}{/if}
+        </div>
         {#each paths.indexeddbDirs as p (p)}
           <div class="path-row">
             <code class="path" title={p}>{p}</code>
@@ -318,6 +371,22 @@
             <button class="settings-btn settings-btn-icon" on:click={() => openInExplorer(p)} disabled={busy} title={$t('dataPaths.openInExplorer')}><Fa icon={faFolderOpen} size="xs" /></button>
           </div>
         {/each}
+        {#if paths.canMoveWebviewDir}
+          <div class="fs-actions">
+            <button class="settings-btn" on:click={pickWebviewDir} disabled={busy}>
+              <Fa icon={faPen} size="xs" /> {$t('dataPaths.webview.change')}
+            </button>
+            {#if !paths.isDefaultWebviewDir}
+              <button
+                class="settings-btn"
+                on:click={() => confirmWebviewMove($t('dataPaths.webview.defaultPlace'), true)}
+                disabled={busy}
+              >
+                <Fa icon={faArrowRotateLeft} size="xs" /> {$t('dataPaths.section.fs.restoreDefault')}
+              </button>
+            {/if}
+          </div>
+        {/if}
         <p class="hint">{$t('dataPaths.section.library.hint')}</p>
       </div>
 

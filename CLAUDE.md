@@ -178,7 +178,8 @@ npm run smoke              # 另一个 shell
 - `dialogManager.dialogs$.next([...])` 是**整体替换**。自己弹的框会把启动时的
   「文件夹需要重新授权」顶掉——别看到没弹就以为那个机制坏了
 - 外存书库要授权才读得到。不想点原生选择框的话，直接写
-  `%LOCALAPPDATA%\io.github.fukki.ebookreader\allowed-roots.json`
+  `%LOCALAPPDATA%\AutoBook Data\allowed-roots.json`（1.61.x 及以前叫
+  `io.github.fukki.ebookreader`，新版首次启动时改名）
   （内容是转义好的 JSON 数组，例如 `["E:\\e"]`），`grant_remembered_roots()`
   启动时就读它
 - 真机连的是**开发库**，不是安装版的库。动数据前先 `getAll` 存一份快照，

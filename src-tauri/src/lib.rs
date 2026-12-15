@@ -20,6 +20,9 @@ mod proxy;
 mod secrets;
 #[cfg(windows)]
 mod winrt_tts;
+// Only the Windows build can move the webview's data folder.
+#[cfg_attr(not(windows), allow(dead_code))]
+mod webview_data;
 
 #[cfg(test)]
 mod mobi_scan_test;
@@ -118,16 +121,62 @@ fn allowed_roots_path() -> std::path::PathBuf {
   app_local_dir().join("allowed-roots.json")
 }
 
-/// Where the app keeps its own small files: `%LOCALAPPDATA%\<id>` on Windows,
-/// the folder Tauri's `$APPLOCALDATA` resolves to on macOS.
+/// Where the app keeps its own small files, and on Windows also the default
+/// home of the webview's data: `%LOCALAPPDATA%\AutoBook Data`. On macOS the
+/// folder Tauri's `$APPLOCALDATA` resolves to.
+///
+/// Not `%LOCALAPPDATA%\AutoBook`: that is where the per-user installer puts
+/// the program by default, and the data must not share a folder the
+/// uninstaller cleans. Until the one-time rename in `migrate_app_local_dir`
+/// has happened, this answers with the old identifier-named folder so nothing
+/// opens an empty library.
 fn app_local_dir() -> std::path::PathBuf {
   #[cfg(windows)]
-  let base = std::env::var("LOCALAPPDATA").unwrap_or_else(|_| ".".into());
+  {
+    let base = std::path::PathBuf::from(std::env::var("LOCALAPPDATA").unwrap_or_else(|_| ".".into()));
+    let new_dir = base.join("AutoBook Data");
+    let old = base.join(LEGACY_APP_DIR);
+    if !new_dir.exists() && old.exists() {
+      return old;
+    }
+    new_dir
+  }
   #[cfg(not(windows))]
-  let base = std::env::var("HOME")
-    .map(|h| format!("{h}/Library/Application Support"))
-    .unwrap_or_else(|_| ".".into());
-  std::path::PathBuf::from(base).join("io.github.fukki.ebookreader")
+  {
+    let base = std::env::var("HOME")
+      .map(|h| format!("{h}/Library/Application Support"))
+      .unwrap_or_else(|_| ".".into());
+    std::path::PathBuf::from(base).join(LEGACY_APP_DIR)
+  }
+}
+
+/// The folder was named after the bundle identifier up to 1.61.x.
+const LEGACY_APP_DIR: &str = "io.github.fukki.ebookreader";
+
+/// `io.github.fukki.ebookreader` -> `AutoBook Data`, once. A failed rename
+/// just leaves the old folder in use (`app_local_dir` keeps answering with
+/// it) and is tried again next launch.
+///
+/// Retried for a few seconds: right after a restart or an update the previous
+/// instance's WebView2 processes still hold the files, and the rename fails
+/// with access denied (seen on the first dev restart).
+fn migrate_app_local_dir() {
+  #[cfg(windows)]
+  {
+    let base = std::path::PathBuf::from(std::env::var("LOCALAPPDATA").unwrap_or_else(|_| ".".into()));
+    let old = base.join(LEGACY_APP_DIR);
+    let new_dir = base.join("AutoBook Data");
+    for _ in 0..10 {
+      if !old.exists() || new_dir.exists() {
+        return;
+      }
+      match std::fs::rename(&old, &new_dir) {
+        Ok(()) => return,
+        Err(e) => eprintln!("[migrate] {LEGACY_APP_DIR} -> AutoBook Data rename failed: {e}"),
+      }
+      std::thread::sleep(std::time::Duration::from_millis(500));
+    }
+  }
 }
 
 /// `%USERPROFILE%\Documents` on Windows — deliberately not the known-folder
@@ -239,7 +288,7 @@ fn full_reset_flag_path() -> std::path::PathBuf {
 /// WKWebView's default data store on macOS.
 fn webview_root() -> std::path::PathBuf {
   #[cfg(windows)]
-  return app_local_dir().join("EBWebView");
+  return webview_data::user_data_dir().join("EBWebView");
   #[cfg(not(windows))]
   return std::path::PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| ".".into()))
     .join("Library/WebKit/io.github.fukki.ebookreader/WebsiteData");
@@ -501,6 +550,12 @@ fn get_data_paths(fs_root: Option<String>) -> serde_json::Value {
     "defaultFsRoot": default_root.to_string_lossy(),
     "isDefaultFsRoot": effective_root == default_root,
     "fsRootOverlapsInstall": install_dir().is_some_and(|i| overlaps_install(&effective_root, &i)),
+    "webviewDataDir": webview_data::user_data_dir().to_string_lossy(),
+    // What a move carries: the whole folder, caches included — about three
+    // times the IndexedDB figure on a real install.
+    "webviewBytes": dir_size(&webview_root),
+    "isDefaultWebviewDir": webview_data::is_default(),
+    "canMoveWebviewDir": cfg!(windows),
   })
 }
 
@@ -1018,6 +1073,8 @@ mod move_directory_tests {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
   migrate_books_dir();
+  migrate_app_local_dir();
+  let webview_dir = webview_data::prepare();
   run_pending_reset();
   tauri::Builder::default()
     .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
@@ -1046,6 +1103,9 @@ pub fn run() {
       pick_user_dir,
       move_directory,
       library_root_overlaps_install,
+      webview_data::pick_webview_dir,
+      webview_data::schedule_webview_move,
+      webview_data::take_webview_notice,
       kindle::find_kindle_books,
       koreader::read_koreader,
       mobi_parser::parse_mobi,
@@ -1054,7 +1114,20 @@ pub fn run() {
       secrets::secret_get,
       secrets::secret_set
     ])
-    .setup(|app| {
+    .setup(move |app| {
+      // The window is built here rather than from tauri.conf.json (it is
+      // `create: false` there): its WebView2 data folder is the user's choice
+      // and has to be known before the webview exists.
+      {
+        let config = app.config().app.windows.first().ok_or("no window in tauri.conf.json")?;
+        let builder = tauri::WebviewWindowBuilder::from_config(app.handle(), config)?;
+        #[cfg(windows)]
+        let builder = builder.data_directory(webview_dir.clone());
+        #[cfg(not(windows))]
+        let _ = &webview_dir;
+        builder.build()?;
+      }
+
       // tauri.conf.json's title is a hand-typed string nobody remembers to
       // touch on release — it sat at "AutoBook v1.33.0" through two whole
       // versions. The version now comes from the package instead, and the
