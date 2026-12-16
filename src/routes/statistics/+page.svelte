@@ -162,9 +162,9 @@
 <!-- min-h, not h: with a fixed height the tabs overflow this box, and the
      overflow's last margin is not scrollable, so the final card sat cut off
      against the window's bottom edge. -->
-<div class="flex min-h-full pt-16 xl:pt-14">
+<div class="flex min-h-full pt-10">
   <SubNavSidebar items={tabs} bind:active={$lastStatisticsTab$} />
-  <div class="{pxScreen} flex min-w-0 flex-1 flex-col pb-8">
+  <div class="{pxScreen} flex min-w-0 flex-1 flex-col pt-6 pb-8 xl:pt-4">
     <StatisticsContent />
   </div>
 </div>

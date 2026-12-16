@@ -2455,7 +2455,10 @@ ${$t('reader.ttsFailed.hint')}`
 
     let data: BooksDbBookmarkData;
 
-    showHeader = false;
+    // Only a bookmark you asked for closes the bar. The auto save fires
+    // `autoBookmarkTime` seconds after scrolling stops — right when you reach
+    // for the bar — and used to snap it shut under the pointer.
+    if (manual) showHeader = false;
 
     if (isPaginated) {
       const userSelectedRange = $selectionToBookmarkEnabled$

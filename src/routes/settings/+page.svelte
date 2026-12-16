@@ -137,9 +137,9 @@
 
 <PageHeader icon={mergeEntries.SETTINGS.icon} titleKey="menu.settings.title" />
 
-<div class="flex min-h-full pt-16 xl:pt-14">
+<div class="flex min-h-full pt-10">
   <SubNavSidebar items={SETTINGS_TABS} bind:active={activeSettings} />
-  <div class="settings-scope {pxScreen} min-w-0 flex-1 pb-8">
+  <div class="settings-scope {pxScreen} min-w-0 flex-1 pt-6 pb-8 xl:pt-4">
     <div class="max-w-5xl">
       <SettingsContent
         {activeSettings}

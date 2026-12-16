@@ -10,9 +10,11 @@
 
 <!-- A page's sub-views, on the left like the library's folders. They used to
      sit in the top bar, which made that bar differ page to page. Sticky,
-     because the statistics year view is several screens long. -->
+     because the statistics year view is several screens long. Starts flush
+     under the 40px top bar: the page's own top margin belongs to the content
+     column, or the panel reads as cut short. -->
 <aside
-  class="sticky top-16 flex h-[calc(100vh-4rem)] w-44 shrink-0 flex-col gap-1 self-start border-r-2 border-current/20 bg-current/5 py-3 pr-2 pl-3 text-sm xl:top-14 xl:h-[calc(100vh-3.5rem)]"
+  class="sticky top-10 flex h-[calc(100vh-2.5rem)] w-44 shrink-0 flex-col gap-1 self-start border-r-2 border-current/20 bg-current/5 py-4 pr-2 pl-3 text-sm"
 >
   {#each items as item (item.key)}
     <button

@@ -181,7 +181,7 @@
 
 <aside
   class="flex w-52 shrink-0 flex-col gap-1 border-r-2 border-current/20 bg-current/5 py-3 pr-2 pl-3 text-sm"
-  style="min-height: calc(100vh - 4rem);"
+  style="min-height: calc(100vh - 2.5rem);"
 >
   <div class="px-3 pb-1 text-xs uppercase tracking-wide text-muted">{$t('folders.section')}</div>
 

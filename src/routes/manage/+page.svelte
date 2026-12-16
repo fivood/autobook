@@ -1603,7 +1603,9 @@
   />
 </div>
 
-<div class="flex min-h-screen pt-16 xl:pt-14">
+<!-- pt-10 is just the top bar: the sidebar starts flush under it, and the
+     rest of the top margin goes on the content column. -->
+<div class="flex min-h-screen pt-10">
   <FolderSidebar
     totalBookCount={visibleLibraryCount}
     archivedCount={archivedCardIds.size}
@@ -1614,7 +1616,7 @@
   <!-- svelte-ignore a11y-no-static-element-interactions — this is the library
        drop target; drag-and-drop is pointer-only, so no keyboard role applies. -->
   <div
-    class="px-4 md:px-8 mx-auto w-full relative flex-1 overflow-auto"
+    class="px-4 md:px-8 pt-6 xl:pt-4 mx-auto w-full relative flex-1 overflow-auto"
     on:dragenter={(ev) => {
       ev.preventDefault();
       if (ev.dataTransfer?.types?.includes('Files')) isDragOver = true;

@@ -227,8 +227,11 @@ npm run smoke              # 另一个 shell
 
    `--target` 必须给**分支名**，给 commit SHA 会被 API 拒。tag 已存在时改用
    `--verify-tag` 并手动 `gh workflow run "Release Desktop" --ref vX.Y.Z`
-5. 验证：`gh run watch <id>`，完了 `curl https://updates.fivood.com/latest.json`
-   确认 version 已经变
+5. 验证：`gh run watch <id>`，完了
+   `curl -A tauri-plugin-updater/2 https://updates.fivood.com/latest.json`
+   确认 version 已经变。**必须带 `-A`**：Cloudflare 对 curl 默认 UA 和空 UA 回
+   403「Just a moment…」验证页，应用的更新插件发的是 `tauri-plugin-updater/x.y.z`，
+   不受影响——别看到 403 就以为更新挂了
 
 `gh run rerun` 对权限问题没用——它沿用原次运行排队时的 token 权限快照。
 
