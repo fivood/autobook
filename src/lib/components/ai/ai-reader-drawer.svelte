@@ -3,13 +3,13 @@
   import { createEventDispatcher, onDestroy, onMount, tick } from 'svelte';
   import Fa from 'svelte-fa';
   import {
-    faTimes,
-    faPaperPlane,
-    faStop,
-    faTrash,
-    faCog,
     faEye,
-    faEyeSlash
+    faEyeSlash,
+    faPaperPlane,
+    faSliders,
+    faStop,
+    faTimes,
+    faTrash
   } from '@fortawesome/free-solid-svg-icons';
   import { fly } from 'svelte/transition';
   import { quintInOut } from 'svelte/easing';
@@ -266,9 +266,9 @@
 
 <div
   data-reader-panel
-  class="writing-horizontal-tb fixed top-0 right-0 z-[80] flex h-full w-full max-w-md flex-col border-l border-current/10 shadow-2xl"
+  class="writing-horizontal-tb fixed top-0 left-0 z-[80] flex h-full w-full max-w-md flex-col border-r border-current/10 shadow-2xl"
   style="color:var(--font-color);background:var(--background-color);"
-  in:fly|local={{ x: 100, duration: 200, easing: quintInOut }}
+  in:fly|local={{ x: -100, duration: 200, easing: quintInOut }}
   use:clickOutside={() => dispatch('close')}
 >
   <div class="flex items-center gap-2 border-b border-current/10 px-4 py-3">
@@ -291,7 +291,7 @@
       class="btn-icon opacity-60 hover:opacity-100"
       title={$t('ai.settings')}
       on:click={() => (showSettings = !showSettings)}
-    ><Fa icon={faCog} size="xs" /></button>
+    ><Fa icon={faSliders} size="xs" /></button>
     <button
       type="button"
       class="btn-icon opacity-60 hover:opacity-100"

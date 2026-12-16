@@ -692,6 +692,13 @@
         return true;
       });
 
+      // deleteStatisticEntries dropped the same sessions from IDB.
+      sessions = sessions.filter(
+        (session) =>
+          !titlesToDelete.has(session.title) ||
+          (!!startDate && (session.dateKey < startDate || session.dateKey > endDate))
+      );
+
       const preFilteredTitlesForStatistics = [...$preFilteredTitlesForStatistics$];
 
       for (let index = 0, { length } = preFilteredTitlesForStatistics; index < length; index += 1) {
@@ -974,7 +981,10 @@
     <Fa icon={faSpinner} spin />
   </div>
 {:else}
-  <StatisticsPeriodChip />
+  <!-- The year view picks its own year; period chips there did nothing. -->
+  {#if $lastStatisticsTab$ !== StatisticsTab.YEAR}
+    <StatisticsPeriodChip />
+  {/if}
   {#if $lastStatisticsTab$ === StatisticsTab.MAIN}
     <StatisticsMain
       statistics={statisticsData}
@@ -998,6 +1008,7 @@
       titleFilter={statisticsTitleFilters}
       {statisticsDateRangeLabel}
       on:metaChanged={reloadBookMeta}
+      on:delete={handleDeleteRequest}
     />
   {/if}
   {#if $lastStatisticsTab$ === StatisticsTab.AUTHORS}
@@ -1055,8 +1066,9 @@
 {/if}
 {#if $statisticsTitleFilterIsOpen$}
   <div
-    class="writing-horizontal-tb fixed top-0 right-0 z-[60] flex h-full w-full max-w-xl flex-col justify-between bg-menu text-menu"
-    in:fly|local={{ x: 100, duration: 100, easing: quintInOut }}
+    class="writing-horizontal-tb fixed top-0 left-0 z-[60] flex h-full w-full max-w-xl flex-col justify-between border-r border-current/10"
+    style="color:var(--font-color);background:var(--background-color);"
+    in:fly|local={{ x: -100, duration: 100, easing: quintInOut }}
     use:clickOutside={() => ($statisticsTitleFilterIsOpen$ = false)}
   >
     <StatisticsTitleFilter

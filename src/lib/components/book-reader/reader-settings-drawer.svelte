@@ -40,9 +40,9 @@
      spawn implicit columns in a one-column grid. -->
 <div
   data-reader-panel
-  class="writing-horizontal-tb settings-scope fixed top-0 right-0 z-[80] flex h-full w-full max-w-md flex-col border-l border-current/10 shadow-2xl"
+  class="writing-horizontal-tb settings-scope fixed top-0 left-0 z-[80] flex h-full w-full max-w-md flex-col border-r border-current/10 shadow-2xl"
   style="color:var(--font-color);background:var(--background-color);"
-  in:fly|local={{ x: 100, duration: 200, easing: quintInOut }}
+  in:fly|local={{ x: -100, duration: 200, easing: quintInOut }}
   use:clickOutside={() => dispatch('close')}
 >
   <div class="flex items-center gap-2 border-b border-current/10 px-4 py-3">
@@ -77,7 +77,7 @@
     {:else if activeTab === 'typography'}
       <SettingsTypography showSectionHeader={false} />
     {:else}
-      <SettingsReaderBehavior showSectionHeader={false} />
+      <SettingsReaderBehavior showSectionHeader={false} showViewMode={false} />
     {/if}
   </div>
 

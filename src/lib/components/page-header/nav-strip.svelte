@@ -57,7 +57,7 @@
     {:else}
       <a
         href={`${pagePath}${destination.routeId}`}
-        class="chrome-tab is-inactive flex items-center gap-2 px-2.5 text-lg opacity-80 hover:opacity-100 nav-link"
+        class="chrome-tab is-inactive flex items-center gap-2 px-2.5 text-lg nav-link"
         title={$t(destination.titleKey)}
       >
         <Fa icon={destination.icon} />

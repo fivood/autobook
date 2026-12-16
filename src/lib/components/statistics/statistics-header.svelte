@@ -1,20 +1,8 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
-  import {
-    faBook,
-    faCalendarDays,
-    faChartPie,
-    faClock,
-    faFileArrowDown,
-    faHighlighter,
-    faPenToSquare,
-    faSliders,
-    faUserPen,
-    faGaugeHigh
-  } from '@fortawesome/free-solid-svg-icons';
+  import { faFileArrowUp, faPenToSquare, faSliders } from '@fortawesome/free-solid-svg-icons';
   import { mergeEntries } from '$lib/components/merged-header-icon/merged-entries';
   import PageHeader from '$lib/components/page-header/page-header.svelte';
-  import Ripple from '$lib/components/ripple.svelte';
   import {
     StatisticsTab,
     exportYearReport$,
@@ -29,46 +17,10 @@
 
   export let currentBookId: number | undefined;
   export let showStatisticsSettings: boolean;
-
-  /**
-   * `tab` is the stored value (the enum carries the Chinese literals that end
-   * up in localStorage) — only `labelKey` goes through $t, and only as the
-   * tooltip: the bar is icons now, on every width. The labels used to need
-   * three responsive rules to avoid being clipped, and they still were in ja.
-   */
-  const tabs = [
-    { tab: StatisticsTab.MAIN, labelKey: 'stats.tab.main', icon: faGaugeHigh },
-    { tab: StatisticsTab.SUMMARY, labelKey: 'stats.tab.summary', icon: faCalendarDays },
-    { tab: StatisticsTab.BOOKS, labelKey: 'stats.tab.books', icon: faBook },
-    { tab: StatisticsTab.AUTHORS, labelKey: 'stats.tab.authors', icon: faUserPen },
-    { tab: StatisticsTab.SESSIONS, labelKey: 'stats.tab.sessions', icon: faClock },
-    { tab: StatisticsTab.YEAR, labelKey: 'stats.tab.year', icon: faChartPie },
-    { tab: StatisticsTab.HIGHLIGHTS, labelKey: 'stats.tab.highlights', icon: faHighlighter }
-  ];
 </script>
 
 <PageHeader icon={mergeEntries.STATISTICS.icon} titleKey="menu.statistics.title">
   <svelte:fragment slot="left">
-    {#each tabs as item (item.tab)}
-      <button
-        type="button"
-        class="chrome-tab flex h-full items-center justify-center px-2.5 text-lg {$lastStatisticsTab$ ===
-        item.tab
-          ? 'is-active'
-          : 'is-inactive'}"
-        title={$t(item.labelKey)}
-        aria-label={$t(item.labelKey)}
-        aria-pressed={$lastStatisticsTab$ === item.tab}
-        on:click={() => ($lastStatisticsTab$ = item.tab)}
-      >
-        <Fa icon={item.icon} />
-        <span class="ml-2 hidden whitespace-nowrap text-sm xl:inline">{$t(item.labelKey)}</span>
-        <Ripple />
-      </button>
-    {/each}
-  </svelte:fragment>
-
-  <svelte:fragment slot="right">
     <!--
       Every other tab renders `statistic` rows, so adding one is visible
       straight away. The highlights tab reads the `highlight` store and takes
@@ -97,7 +49,7 @@
       on:click={() => exportYearReport$.next()}
       on:keyup={activateOnKeyup}
     >
-      <Fa icon={faFileArrowDown} />
+      <Fa icon={faFileArrowUp} />
     </div>
     <div
       tabindex="0"

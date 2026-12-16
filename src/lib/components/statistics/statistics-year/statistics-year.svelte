@@ -29,6 +29,11 @@
   }
 
   const pct = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 100) : 0);
+  /** For text: a non-zero share must not read "0%" (1h15m of 620h did). */
+  const pctLabel = (part: number, whole: number) => {
+    const value = pct(part, whole);
+    return part > 0 && value === 0 ? '<1' : `${value}`;
+  };
 
   /**
    * Bar height in rem. Percentage heights are useless here: the columns sit in
@@ -147,7 +152,7 @@
           <div>
             {$t('stats.year.tts')} · {formatDuration(summary.ttsSeconds)}
             <span class="text-muted"
-              >{pct(summary.ttsSeconds, summary.totalSeconds)}% · {formatChars(
+              >{pctLabel(summary.ttsSeconds, summary.totalSeconds)}% · {formatChars(
                 summary.ttsCharacters
               )}</span
             >
@@ -155,28 +160,34 @@
           <div>
             {$t('stats.year.typewriter')} · {formatDuration(summary.typewriterSeconds)}
             <span class="text-muted"
-              >{pct(summary.typewriterSeconds, summary.totalSeconds)}% · {formatChars(
+              >{pctLabel(summary.typewriterSeconds, summary.totalSeconds)}% · {formatChars(
                 summary.typewriterCharacters
               )}</span
             >
           </div>
           <div>
             {$t('stats.year.manual')} · {formatDuration(manualSeconds)}
-            <span class="text-muted">{pct(manualSeconds, summary.totalSeconds)}%</span>
+            <span class="text-muted">{pctLabel(manualSeconds, summary.totalSeconds)}%</span>
           </div>
         </div>
         <div class="mt-3 flex items-end gap-1">
           {#each summary.monthly as m (m.month)}
-            <div class="flex flex-1 flex-col" title="{m.month} · {formatDuration(m.seconds)}">
-              <div class="bg-current/70" style="height: {bar(m.ttsSeconds, maxMonth, 4)}"></div>
-              <div
-                class="bg-current/40"
-                style="height: {bar(m.typewriterSeconds, maxMonth, 4)}"
-              ></div>
-              <div
-                class="bg-current/15"
-                style="height: {bar(m.seconds - m.ttsSeconds - m.typewriterSeconds, maxMonth, 4)}"
-              ></div>
+            <div
+              class="flex flex-1 flex-col items-center justify-end gap-1"
+              title="{m.month} · {formatDuration(m.seconds)}"
+            >
+              <div class="flex w-full flex-col">
+                <div class="bg-current/70" style="height: {bar(m.ttsSeconds, maxMonth, 4)}"></div>
+                <div
+                  class="bg-current/40"
+                  style="height: {bar(m.typewriterSeconds, maxMonth, 4)}"
+                ></div>
+                <div
+                  class="bg-current/15"
+                  style="height: {bar(m.seconds - m.ttsSeconds - m.typewriterSeconds, maxMonth, 4)}"
+                ></div>
+              </div>
+              <div class="text-caption text-muted">{m.month}</div>
             </div>
           {/each}
         </div>

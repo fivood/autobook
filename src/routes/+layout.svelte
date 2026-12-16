@@ -21,13 +21,12 @@
     highlightPalette$,
     highlightSlotStyles$,
     pendingLaunchFiles$,
-    syncEnabled$,
-    syncToken$,
     theme$,
     ttsShortcut$,
     ttsToggleRequest$
   } from '$lib/data/store';
   import { startSyncLoop } from '$lib/data/sync/sync-manager';
+  import { NAV_DESTINATIONS } from '$lib/components/merged-header-icon/merged-entries';
   import { availableThemes } from '$lib/data/theme-option';
   import { highlightSlotStyles } from '$lib/data/highlight-color';
   import { setAiTimeoutText } from '$lib/data/ai/ai-client';
@@ -59,6 +58,19 @@
   $: if (browser) {
     isMobile$.next(isMobile(window));
     addUserFonts($userFonts$);
+  }
+
+  // The pages with the nav strip scroll the whole document. A scrollbar on one
+  // and not the next narrowed the fixed header by its width, so every nav
+  // button jumped sideways on switching. Keep its room reserved there — not
+  // on the reader, which is full-bleed.
+  $: if (browser) {
+    const routeId = $page.route.id;
+    document.documentElement.style.scrollbarGutter = NAV_DESTINATIONS.some(
+      (destination) => destination.routeId === routeId
+    )
+      ? 'stable'
+      : '';
   }
 
   $: if (browser) {
@@ -240,9 +252,9 @@
     // Track PaddleOCR model downloads so the model manager can show
     // "downloaded" without a cache-storage handle.
     installOcrFetchTracker();
-    if (browser && syncEnabled$.getValue() && syncToken$.getValue()) {
-      startSyncLoop();
-    }
+    // Always, not only with sync on: the loop also records statistics
+    // deletions, which a later enable would otherwise pull straight back.
+    if (browser) startSyncLoop();
     if (!isTauri()) return;
 
     syncAlwaysOnTop();

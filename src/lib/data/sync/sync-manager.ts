@@ -6,6 +6,7 @@
 // sum; our own contribution is recoverable from a localStorage shadow cache.
 
 import { database } from '$lib/data/store';
+import type { StatisticsDeletion } from '$lib/data/database/books-db/database.service';
 import {
   syncDeviceId$,
   syncEnabled$,
@@ -22,6 +23,13 @@ import {
   type ModeTotals,
   type RemoteState
 } from '$lib/data/sync/sync-client';
+import {
+  isDeleted,
+  isInflatedByOldSync,
+  mergedTotal,
+  type DeletedRanges
+} from '$lib/data/sync/sync-reconcile';
+import { getDateString } from '$lib/functions/statistic-util';
 
 /** Wire field to statistic-row field. The wire names are short because they
  *  repeat per device per book per day inside a 2 MB KV blob. */
@@ -37,6 +45,9 @@ type DbModeField = (typeof DB_FIELD)[ModeKey];
 
 const MY_CONTRIB_KEY = 'syncMyContrib';
 const REMOTE_CACHE_KEY = 'syncRemoteState';
+const DELETED_KEY = 'syncDeletedStats';
+/** Set once the pre-1.28.2 inflation has been undone; holds the row count. */
+const REPAIRED_KEY = 'syncInflationRepaired';
 const PUSH_DEBOUNCE_MS = 30_000;
 const PULL_INTERVAL_MS = 5 * 60_000;
 
@@ -76,6 +87,95 @@ function loadMyContrib(): MyContribState {
 function saveMyContrib(state: MyContribState) {
   if (typeof localStorage === 'undefined') return;
   localStorage.setItem(MY_CONTRIB_KEY, JSON.stringify(state));
+}
+
+function loadDeleted(): DeletedRanges {
+  try {
+    return JSON.parse(localStorage.getItem(DELETED_KEY) || '{}') || {};
+  } catch {
+    // A corrupt list only means deleted days may come back on the next pull.
+    return {};
+  }
+}
+
+type ContribMap = Record<string, Record<string, unknown>> | undefined;
+
+function forgetDays(contrib: MyContribState, title: string, inRange: (dateKey: string) => boolean) {
+  const maps: ContribMap[] = [
+    contrib.books,
+    contrib.booksChars,
+    contrib.othersBooks,
+    contrib.othersBooksChars,
+    contrib.modes,
+    contrib.othersModes
+  ];
+  for (const map of maps) {
+    const days = map?.[title];
+    if (!days) continue;
+    for (const dateKey of Object.keys(days)) {
+      if (inRange(dateKey)) delete days[dateKey];
+    }
+  }
+}
+
+/**
+ * Remember a statistics deletion so pulls stop rebuilding those days, and drop
+ * their contribution baselines: a baseline left behind would be subtracted
+ * from whatever this device reads on that day afterwards.
+ */
+function recordDeletion({ titles, startDate, endDate }: StatisticsDeletion) {
+  const from = startDate || '';
+  const to = endDate || getDateString(new Date());
+  const deleted = loadDeleted();
+  const contrib = loadMyContrib();
+  for (const title of titles) {
+    deleted[title] = [...(deleted[title] || []), [from, to]];
+    forgetDays(contrib, title, (dateKey) => dateKey >= from && dateKey <= to);
+  }
+  localStorage.setItem(DELETED_KEY, JSON.stringify(deleted));
+  saveMyContrib(contrib);
+}
+
+/** One-time cleanup of rows inflated by builds before 1.28.2; see isInflatedByOldSync. */
+async function repairInflatedRows() {
+  if (typeof localStorage === 'undefined' || localStorage.getItem(REPAIRED_KEY)) return;
+  const contrib = loadMyContrib();
+  const db = await database.db;
+  const tx = db.transaction('statistic', 'readwrite');
+  let repaired = 0;
+  for (const row of await tx.store.getAll()) {
+    const othersModes = contrib.othersModes?.[row.title]?.[row.dateKey] || {};
+    const others = {
+      seconds: contrib.othersBooks?.[row.title]?.[row.dateKey] ?? 0,
+      chars: contrib.othersBooksChars?.[row.title]?.[row.dateKey] ?? 0,
+      ttsSeconds: othersModes.ttsSeconds || 0,
+      typewriterSeconds: othersModes.twSeconds || 0
+    };
+    const mine = {
+      seconds: row.readingTime || 0,
+      chars: row.charactersRead || 0,
+      ttsSeconds: row.ttsSeconds || 0,
+      typewriterSeconds: row.typewriterSeconds || 0
+    };
+    if (!isInflatedByOldSync(mine, others)) continue;
+    await tx.store.put({ ...row, readingTime: others.seconds, lastStatisticModified: Date.now() });
+    delete contrib.books[row.title]?.[row.dateKey];
+    delete contrib.booksChars?.[row.title]?.[row.dateKey];
+    delete contrib.modes?.[row.title]?.[row.dateKey];
+    repaired += 1;
+  }
+  await tx.done;
+  saveMyContrib(contrib);
+  localStorage.setItem(REPAIRED_KEY, String(repaired));
+}
+
+let repairDone: Promise<void> | undefined;
+/** Push and pull both read the contribution cache the repair rewrites, so they wait for it. */
+function repairOnce() {
+  repairDone ??= repairInflatedRows().catch((err) => {
+    console.warn('[sync] repairing inflated reading time failed', err);
+  });
+  return repairDone;
 }
 
 function saveCachedRemote(state: RemoteState) {
@@ -182,8 +282,10 @@ async function applyRemoteToLocal(remote: RemoteState) {
   const tx = db.transaction('statistic', 'readwrite');
   const store = tx.objectStore('statistic');
   const contrib = loadMyContrib();
+  const deleted = loadDeleted();
   for (const row of flattenRemote(remote)) {
     if (!row.totalSeconds && !row.totalChars) continue;
+    if (isDeleted(deleted, row.book, row.date)) continue;
     const key: [string, string] = [row.book, row.date];
     const existing = await store.get(key);
     const otherDevicesTime = Object.entries(row.clients)
@@ -192,6 +294,11 @@ async function applyRemoteToLocal(remote: RemoteState) {
     const otherDevicesChars = Object.entries(row.charsClients)
       .filter(([id]) => id !== deviceId)
       .reduce((sum, [, c]) => sum + c, 0);
+    // Read the previous baseline before overwriting it: our own share is the
+    // local total minus what the others had contributed as of that pull.
+    const othersTimeBefore = contrib.othersBooks?.[row.book]?.[row.date] ?? 0;
+    const othersCharsBefore = contrib.othersBooksChars?.[row.book]?.[row.date] ?? 0;
+    const othersModesBefore = contrib.othersModes?.[row.book]?.[row.date] || {};
     // Persist the "others" baseline so buildPushPayload can subtract it from
     // the (summed) readingTime to recover our own contribution.
     contrib.othersBooks = contrib.othersBooks || {};
@@ -234,19 +341,23 @@ async function applyRemoteToLocal(remote: RemoteState) {
       }
       continue;
     }
-    const myTimeKnown = contrib.books[row.book]?.[row.date] ?? existing.readingTime;
-    const myCharsKnown = contrib.booksChars?.[row.book]?.[row.date] ?? existing.charactersRead;
-    const desiredTime = myTimeKnown + otherDevicesTime;
-    const desiredChars = myCharsKnown + otherDevicesChars;
+    const desiredTime = mergedTotal(existing.readingTime || 0, othersTimeBefore, otherDevicesTime);
+    const desiredChars = mergedTotal(
+      existing.charactersRead || 0,
+      othersCharsBefore,
+      otherDevicesChars
+    );
     const timeGrew = desiredTime > (existing.readingTime || 0);
     const charsGrew = desiredChars > (existing.charactersRead || 0);
-    const myModesKnown = contrib.modes?.[row.book]?.[row.date];
     const modeFields: Partial<Record<DbModeField, number>> = {};
     let modesGrew = false;
     for (const key of MODE_KEYS) {
       const dbField = DB_FIELD[key];
-      const mine = myModesKnown?.[key] ?? existing[dbField] ?? 0;
-      const desired = mine + (otherDevicesModes[key] || 0);
+      const desired = mergedTotal(
+        existing[dbField] || 0,
+        othersModesBefore[key] || 0,
+        otherDevicesModes[key] || 0
+      );
       if (desired > (existing[dbField] || 0)) {
         modeFields[dbField] = desired;
         modesGrew = true;
@@ -270,6 +381,7 @@ async function applyRemoteToLocal(remote: RemoteState) {
 export async function pushNow(): Promise<{ pushed: number } | null> {
   const token = syncToken$.getValue();
   if (!token || !syncEnabled$.getValue() || inFlight) return null;
+  await repairOnce();
   const payload = await buildPushPayload();
   if (!payload) return { pushed: 0 };
   inFlight = true;
@@ -301,6 +413,7 @@ export async function pushNow(): Promise<{ pushed: number } | null> {
 export async function pullNow(): Promise<RemoteState | null> {
   const token = syncToken$.getValue();
   if (!token || !syncEnabled$.getValue()) return null;
+  await repairOnce();
   const remote = await pullState(token);
   await applyRemoteToLocal(remote);
   syncLastAt$.next(Date.now());
@@ -333,6 +446,8 @@ export function startSyncLoop() {
   if (started || typeof window === 'undefined') return;
   started = true;
   ensureDeviceId();
+  void repairOnce();
+  database.statisticsDeleted$.subscribe((deletion) => recordDeletion(deletion));
   syncEnabled$.subscribe((on) => {
     if (!on) {
       if (pullTimer) clearInterval(pullTimer);

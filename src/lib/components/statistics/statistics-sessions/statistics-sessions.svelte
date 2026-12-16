@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { formatDuration } from '$lib/components/statistics/statistics-format';
   /**
    * Sessions tab (Phase C, 1.20.0): session-list explorer scoped by the
    * shared period + title filter. Reuses `computePeriodSummary` for the
@@ -46,16 +47,6 @@
     // Reset paging when the period / filter changes and the list shrinks
     // below the current cursor.
     if (visible > inRangeSessions.length) visible = PAGE_SIZE;
-  }
-
-  function formatDuration(sec: number): string {
-    if (sec >= 3600) {
-      const h = Math.floor(sec / 3600);
-      const m = Math.round((sec % 3600) / 60);
-      return m ? `${h}h${m}m` : `${h}h`;
-    }
-    if (sec >= 60) return `${Math.round(sec / 60)}m`;
-    return `${Math.round(sec)}s`;
   }
 
   function formatDateTime(ts: number): string {

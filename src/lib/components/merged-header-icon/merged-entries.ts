@@ -20,10 +20,10 @@ import {
   faFileArrowDown,
   faFileZipper,
   faFolderPlus,
-  faHashtag,
   faHouse,
   faImages,
-  faLightbulb,
+  faNoteSticky,
+  faPercent,
   faScroll,
   faTabletScreenButton,
   faTriangleExclamation
@@ -65,7 +65,7 @@ export const mergeEntries = {
     routeId: '/notebook',
     label: '笔记本',
     labelKey: 'menu.notebook.label',
-    icon: faLightbulb,
+    icon: faNoteSticky,
     title: '高亮笔记本（跨书）',
     titleKey: 'menu.notebook.title'
   },
@@ -84,7 +84,7 @@ export const mergeEntries = {
     routeId: '',
     label: '跳转',
     labelKey: 'menu.jump.label',
-    icon: faHashtag,
+    icon: faPercent,
     title: '跳转到进度（百分比）',
     titleKey: 'menu.jump.title'
   },

@@ -173,8 +173,8 @@ export function buildYearReportMarkdown(input: YearReportInput): string {
 
     if (year.sessionStats) {
       const ss = year.sessionStats;
-      lines.push('### 阅读会话', '');
-      lines.push(`- 会话数：**${ss.count}**`);
+      lines.push('### 阅读时段', '');
+      lines.push(`- 阅读次数：**${ss.count}**`);
       lines.push(`- 中位时长：**${toTimeString(ss.medianSeconds)}**`);
       lines.push(`- P95 时长：**${toTimeString(ss.p95Seconds)}**`);
       lines.push(`- 单次最长：**${toTimeString(ss.longestSeconds)}**`);

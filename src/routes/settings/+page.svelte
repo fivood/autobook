@@ -5,7 +5,19 @@
   import { goto } from '$app/navigation';
   import { page } from '$app/stores';
   import SettingsContent from '$lib/components/settings/settings-content.svelte';
-  import SettingsHeader, { SETTINGS_TABS } from '$lib/components/settings/settings-header.svelte';
+  import {
+    faBookOpenReader,
+    faCircleInfo,
+    faDatabase,
+    faFileLines,
+    faPalette,
+    faStopwatch,
+    faVolumeHigh,
+    faWandMagicSparkles
+  } from '@fortawesome/free-solid-svg-icons';
+  import { mergeEntries } from '$lib/components/merged-header-icon/merged-entries';
+  import PageHeader from '$lib/components/page-header/page-header.svelte';
+  import SubNavSidebar from '$lib/components/page-header/sub-nav-sidebar.svelte';
   import { pxScreen } from '$lib/css-classes';
   import {
     addCharactersOnCompletion$,
@@ -50,9 +62,22 @@
   // The tab lives in the URL so that coming back here (from 更新记录, or
   // history back) lands on the tab you left, and so the reader's settings
   // drawer can link straight to the matching tab.
+  // `key` is the dispatch identifier settings-content.svelte switches on and
+  // the `?tab=` value the reader's drawer links to; only `labelKey` is shown.
+  const SETTINGS_TABS = [
+    { key: 'Reader', labelKey: 'settings.tab.reader', icon: faBookOpenReader },
+    { key: 'TTS', labelKey: 'settings.tab.tts', icon: faVolumeHigh },
+    { key: 'OCR', labelKey: 'settings.tab.ocr', icon: faFileLines },
+    { key: 'AI', labelKey: 'settings.tab.ai', icon: faWandMagicSparkles },
+    { key: 'Appearance', labelKey: 'settings.tab.appearance', icon: faPalette },
+    { key: 'Data', labelKey: 'settings.tab.data', icon: faDatabase },
+    { key: 'Statistics', labelKey: 'settings.tab.statistics', icon: faStopwatch },
+    { key: 'About', labelKey: 'settings.tab.about', icon: faCircleInfo }
+  ];
+
   const requestedTab = $page.url.searchParams.get('tab');
   let activeSettings =
-    requestedTab && SETTINGS_TABS.some((tab) => tab.label === requestedTab) ? requestedTab : 'Reader';
+    requestedTab && SETTINGS_TABS.some((tab) => tab.key === requestedTab) ? requestedTab : 'Reader';
   let mounted = false;
   $: if (mounted) syncTabToUrl(activeSettings);
 
@@ -110,38 +135,41 @@
   <title>{formatPageTitle($t('pageTitle.settings'))}</title>
 </svelte:head>
 
-<SettingsHeader bind:activeSettings />
+<PageHeader icon={mergeEntries.SETTINGS.icon} titleKey="menu.settings.title" />
 
-<div class="settings-scope {pxScreen} h-full pt-16 xl:pt-14">
-  <div class="max-w-5xl">
-    <SettingsContent
-      {activeSettings}
-      {storageQuota}
-      bind:selectedTheme={$theme$}
-      bind:persistentStorage={$persistentStorage$}
-      bind:hideExternalReadHint={$hideExternalReadHint$}
-      bind:importHTMLFixMode={$importHTMLFixMode$}
-      bind:restrictImportFixToAnchor={$restrictImportFixToAnchor$}
-      bind:cacheStorageData={$cacheStorageData$}
-      bind:replicationSaveBehavior={$replicationSaveBehavior$}
-      bind:autoReplication={$autoReplication$}
-      bind:showExternalPlaceholder={$showExternalPlaceholder$}
-      bind:overwriteBookCompletion={$overwriteBookCompletion$}
-      bind:startDayHoursForTracker={$startDayHoursForTracker$}
-      bind:statisticsMergeMode={$statisticsMergeMode$}
-      bind:readingGoalsMergeMode={$readingGoalsMergeMode$}
-      bind:statisticsEnabled={$statisticsEnabled$}
-      bind:trackerAutoPause={$trackerAutoPause$}
-      bind:openTrackerOnCompletion={$openTrackerOnCompletion$}
-      bind:addCharactersOnCompletion={$addCharactersOnCompletion$}
-      bind:trackerAutoStartTime={$trackerAutostartTime$}
-      bind:trackerIdleTime={$trackerIdleTime$}
-      bind:trackerForwardSkipThreshold={$trackerForwardSkipThreshold$}
-      bind:trackerBackwardSkipThreshold={$trackerBackwardSkipThreshold$}
-      bind:trackerSkipThresholdAction={$trackerSkipThresholdAction$}
-      bind:trackerPopupDetection={$trackerPopupDetection$}
-      bind:adjustStatisticsAfterIdleTime={$adjustStatisticsAfterIdleTime$}
-    />
+<div class="flex min-h-full pt-16 xl:pt-14">
+  <SubNavSidebar items={SETTINGS_TABS} bind:active={activeSettings} />
+  <div class="settings-scope {pxScreen} min-w-0 flex-1 pb-8">
+    <div class="max-w-5xl">
+      <SettingsContent
+        {activeSettings}
+        {storageQuota}
+        bind:selectedTheme={$theme$}
+        bind:persistentStorage={$persistentStorage$}
+        bind:hideExternalReadHint={$hideExternalReadHint$}
+        bind:importHTMLFixMode={$importHTMLFixMode$}
+        bind:restrictImportFixToAnchor={$restrictImportFixToAnchor$}
+        bind:cacheStorageData={$cacheStorageData$}
+        bind:replicationSaveBehavior={$replicationSaveBehavior$}
+        bind:autoReplication={$autoReplication$}
+        bind:showExternalPlaceholder={$showExternalPlaceholder$}
+        bind:overwriteBookCompletion={$overwriteBookCompletion$}
+        bind:startDayHoursForTracker={$startDayHoursForTracker$}
+        bind:statisticsMergeMode={$statisticsMergeMode$}
+        bind:readingGoalsMergeMode={$readingGoalsMergeMode$}
+        bind:statisticsEnabled={$statisticsEnabled$}
+        bind:trackerAutoPause={$trackerAutoPause$}
+        bind:openTrackerOnCompletion={$openTrackerOnCompletion$}
+        bind:addCharactersOnCompletion={$addCharactersOnCompletion$}
+        bind:trackerAutoStartTime={$trackerAutostartTime$}
+        bind:trackerIdleTime={$trackerIdleTime$}
+        bind:trackerForwardSkipThreshold={$trackerForwardSkipThreshold$}
+        bind:trackerBackwardSkipThreshold={$trackerBackwardSkipThreshold$}
+        bind:trackerSkipThresholdAction={$trackerSkipThresholdAction$}
+        bind:trackerPopupDetection={$trackerPopupDetection$}
+        bind:adjustStatisticsAfterIdleTime={$adjustStatisticsAfterIdleTime$}
+      />
+    </div>
   </div>
 </div>
 {$setPersistentStorage$ ?? ''}

@@ -56,6 +56,13 @@ import { replicationProgress$ } from '$lib/functions/replication/replication-pro
 import { storageSource$ } from '$lib/data/storage/storage-view';
 import { throwIfAborted } from '$lib/functions/replication/replication-error';
 
+/** A statistics deletion; empty dates mean every day of those titles. */
+export interface StatisticsDeletion {
+  titles: string[];
+  startDate: string;
+  endDate: string;
+}
+
 const LAST_ITEM_KEY = 0;
 
 export class DatabaseService {
@@ -130,6 +137,9 @@ export class DatabaseService {
 
   /** Fires whenever storeStatistics finishes, so cross-device sync can push. */
   statisticsChanged$ = new Subject<void>();
+
+  /** Fires after statistics are deleted, so cross-device sync stops pulling them back. */
+  statisticsDeleted$ = new Subject<StatisticsDeletion>();
 
   /** Fires after appendSession succeeds, so the year tab knows to refresh. */
   sessionsChanged$ = new Subject<void>();
@@ -1016,6 +1026,8 @@ export class DatabaseService {
 
       throw error;
     }
+
+    this.statisticsDeleted$.next({ titles: [...titlesToDelete], startDate: '', endDate: '' });
   }
 
   async deleteStatisticEntries(
@@ -1029,11 +1041,12 @@ export class DatabaseService {
     }
 
     const db = await this.db;
-    const tx = db.transaction(['statistic', 'lastModified'], 'readwrite');
+    const tx = db.transaction(['statistic', 'lastModified', 'session'], 'readwrite');
 
     try {
       const statisticsStore = tx.objectStore('statistic');
       const lastModifiedStore = tx.objectStore('lastModified');
+      const sessionStore = tx.objectStore('session');
       const limiter = pLimit(1);
       const tasks: Promise<void>[] = [];
       const dates: string[] = [];
@@ -1050,6 +1063,20 @@ export class DatabaseService {
       }
 
       bookTitles.forEach((bookTitle) => {
+        // The sessions tab and the year view's session histogram read these;
+        // left behind, a deleted book keeps showing up there.
+        tasks.push(
+          limiter(async () => {
+            let cursor = await sessionStore.index('title').openCursor(IDBKeyRange.only(bookTitle));
+            while (cursor) {
+              const { dateKey } = cursor.value;
+              if (!startDateString || (dateKey >= startDateString && dateKey <= endDateString)) {
+                await cursor.delete();
+              }
+              cursor = await cursor.continue();
+            }
+          })
+        );
         if (dates.length) {
           dates.forEach((dateKey) => {
             tasks.push(
@@ -1117,6 +1144,13 @@ export class DatabaseService {
 
       throw error;
     }
+
+    this.sessionsChanged$.next();
+    this.statisticsDeleted$.next({
+      titles: bookTitles,
+      startDate: startDateString,
+      endDate: endDateString
+    });
   }
 
   async getReadingGoals() {

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { formatChars, formatDuration } from '$lib/components/statistics/statistics-format';
   import type {
     BooksDbBookData,
     BooksDbBookMetadata,
@@ -52,23 +53,9 @@
     return list.filter((b) => !b.author).length;
   })();
 
-  function formatDuration(sec: number): string {
-    if (sec >= 3600) {
-      const h = Math.floor(sec / 3600);
-      const m = Math.round((sec % 3600) / 60);
-      return m ? `${h}h${m}m` : `${h}h`;
-    }
-    if (sec >= 60) return `${Math.round(sec / 60)}m`;
-    return `${Math.round(sec)}s`;
-  }
-
-  function formatChars(n: number): string {
-    if (n >= 10000) return `${(n / 10000).toFixed(1)}万`;
-    return `${n}`;
-  }
-
-  function percent(n: number): number {
-    return totalSeconds > 0 ? Math.round((n / totalSeconds) * 100) : 0;
+  function percent(n: number): string {
+    const value = totalSeconds > 0 ? Math.round((n / totalSeconds) * 100) : 0;
+    return n > 0 && value === 0 ? '<1' : `${value}`;
   }
 </script>
 

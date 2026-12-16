@@ -6,7 +6,7 @@
   import { logger } from '$lib/data/logger';
   import { userFonts$ } from '$lib/data/store';
   import { activateOnKeyup } from '$lib/functions/utils';
-  import { faSpinner, faTrashCan } from '@fortawesome/free-solid-svg-icons';
+  import { faSpinner, faTrash } from '@fortawesome/free-solid-svg-icons';
   import type { BehaviorSubject } from 'rxjs';
   import { onMount } from 'svelte';
   import Fa from 'svelte-fa';
@@ -137,7 +137,7 @@
                   class="btn-icon hover-danger"
                   on:click={() => removeFont(userFont.path)}
                 >
-                  <Fa icon={faTrashCan} />
+                  <Fa icon={faTrash} />
                 </button>
               {/each}
             </div>

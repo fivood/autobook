@@ -2,7 +2,6 @@
   import {
     faChevronLeft,
     faChevronRight,
-    faClockRotateLeft,
     faFloppyDisk,
     faPause,
     faPlay,
@@ -10,7 +9,8 @@
     faSpinner,
     faTrash,
     faXmark,
-    type IconDefinition
+    type IconDefinition,
+    faLock
   } from '@fortawesome/free-solid-svg-icons';
   import type { TrackingHistory } from '$lib/components/book-reader/book-reading-tracker/book-reading-tracker';
   import {
@@ -77,7 +77,7 @@
   const actions = [
     { icon: faPlay, event: 'toggleTracker', titleKey: 'tracker.action.toggle' },
     { icon: faRepeat, event: 'updateCurrentLocation', titleKey: 'tracker.action.updateLocation' },
-    { icon: faClockRotateLeft, event: 'freezeCurrentLocation', titleKey: 'tracker.action.freezeLocation' },
+    { icon: faLock, event: 'freezeCurrentLocation', titleKey: 'tracker.action.freezeLocation' },
     { icon: faFloppyDisk, event: 'saveStatistics', titleKey: 'tracker.action.save' }
   ];
 

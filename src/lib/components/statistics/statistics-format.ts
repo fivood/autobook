@@ -9,13 +9,14 @@
  */
 
 export function formatDuration(sec: number): string {
-  if (sec >= 3600) {
-    const h = Math.floor(sec / 3600);
-    const m = Math.round((sec % 3600) / 60);
-    return m ? `${h}h${m}m` : `${h}h`;
-  }
-  if (sec >= 60) return `${Math.round(sec / 60)}m`;
-  return `${Math.round(sec)}s`;
+  if (sec < 60) return `${Math.round(sec)}s`;
+  // Round to whole minutes first: rounding the leftover minutes on their own
+  // turned 7h59m40s into "7h60m".
+  const minutes = Math.round(sec / 60);
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  if (!h) return `${m}m`;
+  return m ? `${h}h${m}m` : `${h}h`;
 }
 
 export function formatChars(n: number): string {

@@ -11,8 +11,12 @@
   } from '$lib/components/statistics/books-summary';
   import { resolvePeriod } from '$lib/components/statistics/statistics-period';
   import StatisticsBooksAutotag from '$lib/components/statistics/statistics-books/statistics-books-autotag.svelte';
+  import { formatChars, formatDuration } from '$lib/components/statistics/statistics-format';
+  import type { StatisticsDeleteRequest } from '$lib/components/statistics/statistics-summary/statistics-summary';
   import { t, tImmediate } from '$lib/i18n';
+  import { faTrash } from '@fortawesome/free-solid-svg-icons';
   import { createEventDispatcher, onDestroy } from 'svelte';
+  import Fa from 'svelte-fa';
 
   export let statistics: BooksDbStatistic[] = [];
   export let manualBooks: BooksDbManualBook[] = [];
@@ -24,7 +28,20 @@
   export let titleFilter: Map<string, boolean>;
   export let statisticsDateRangeLabel: string;
 
-  const dispatch = createEventDispatcher<{ metaChanged: void }>();
+  const dispatch = createEventDispatcher<{
+    metaChanged: void;
+    delete: StatisticsDeleteRequest;
+  }>();
+
+  /** Every day of the book, not just the period on screen: the button says "this book". */
+  function requestDelete(title: string) {
+    dispatch('delete', {
+      startDate: '',
+      endDate: '',
+      titlesToCheck: new Set([title]),
+      takeAsIs: true
+    });
+  }
 
   type SortKey = 'seconds' | 'chars' | 'days' | 'progress' | 'lastDateKey' | 'title';
   let sortKey: SortKey = 'seconds';
@@ -86,21 +103,6 @@
     for (const url of coverUrlCache.values()) URL.revokeObjectURL(url);
     coverUrlCache.clear();
   });
-
-  function formatDuration(sec: number): string {
-    if (sec >= 3600) {
-      const h = Math.floor(sec / 3600);
-      const m = Math.round((sec % 3600) / 60);
-      return m ? `${h}h${m}m` : `${h}h`;
-    }
-    if (sec >= 60) return `${Math.round(sec / 60)}m`;
-    return `${Math.round(sec)}s`;
-  }
-
-  function formatChars(n: number): string {
-    if (n >= 10000) return `${(n / 10000).toFixed(1)}万`;
-    return `${n}`;
-  }
 
   function arrow(k: SortKey): string {
     if (sortKey !== k) return '';
@@ -166,6 +168,7 @@
           >
             {$t('stats.books.colRecent')}{arrow('lastDateKey')}
           </th>
+          <th class="w-10"></th>
         </tr>
       </thead>
       <tbody>
@@ -229,11 +232,24 @@
                   <span class="tabular-nums text-caption w-8 text-right">{Math.round(row.progress * 100)}%</span>
                 </div>
               {:else}
-                <span class="opacity-40 text-xs">—</span>
+                <span class="block text-right opacity-40 text-xs">—</span>
               {/if}
             </td>
             <td class="py-1.5 pl-3 text-xs text-muted whitespace-nowrap">
               {row.lastDateKey ?? '—'}
+            </td>
+            <!-- px-2: btn-icon-sm pads its hit area 4px outward; flush against the
+                 edge that alone overflowed the table into a scrollbar. -->
+            <td class="py-1.5 px-2 text-right">
+              <button
+                type="button"
+                class="btn-icon btn-icon-sm opacity-50 hover:opacity-100 hover-danger text-xs"
+                title={$t('stats.books.delete')}
+                aria-label={$t('stats.books.delete')}
+                on:click={() => requestDelete(row.title)}
+              >
+                <Fa icon={faTrash} />
+              </button>
             </td>
           </tr>
         {/each}

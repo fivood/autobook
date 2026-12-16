@@ -47,6 +47,8 @@
 
   /** Off inside the reader drawer, which titles itself — same as settings-tts. */
   export let showSectionHeader = true;
+  /** The reader's top bar has its own toggle for this; the drawer drops it. */
+  export let showViewMode = true;
 
   $: verticalMode = $writingMode$ === 'vertical-rl';
   $: wakeLockSupported = browser && 'wakeLock' in navigator;
@@ -95,14 +97,16 @@
     : $t('settings.tip.avoidBreak.off');
 </script>
 
-{#if showSectionHeader}
-  <SettingsSectionHeader title={$t('settings.section.viewMode')} hint={$t('settings.section.viewModeHint')} />
+{#if showViewMode}
+  {#if showSectionHeader}
+    <SettingsSectionHeader title={$t('settings.section.viewMode')} hint={$t('settings.section.viewModeHint')} />
+  {/if}
+  <div class="h-full">
+    <SettingsItemGroup title={$t('settings.item.readerView')}>
+      <ButtonToggleGroup options={optionsForViewMode} bind:selectedOptionId={$viewMode$} />
+    </SettingsItemGroup>
+  </div>
 {/if}
-<div class="h-full">
-  <SettingsItemGroup title={$t('settings.item.readerView')}>
-    <ButtonToggleGroup options={optionsForViewMode} bind:selectedOptionId={$viewMode$} />
-  </SettingsItemGroup>
-</div>
 
 
 <!-- 视图模式专属 -->

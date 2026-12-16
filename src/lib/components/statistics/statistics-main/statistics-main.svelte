@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { formatDuration as sharedFormatDuration } from '$lib/components/statistics/statistics-format';
   /**
    * Redesigned main statistics tab (1.19.0). Session-based hero + DOW×hour
    * heatmap + monthly bars + top books. Replaces the old calendar heatmap
@@ -61,13 +62,9 @@
     return `${min}m`;
   }
 
+  /** Like the shared formatDuration, but a non-empty cell never reads "0m" or "40s". */
   function formatDuration(seconds: number): string {
-    if (seconds >= 3600) {
-      const h = Math.floor(seconds / 3600);
-      const m = Math.round((seconds % 3600) / 60);
-      return m ? `${h}h${m}m` : `${h}h`;
-    }
-    return `${Math.max(1, Math.round(seconds / 60))}m`;
+    return sharedFormatDuration(Math.max(60, seconds));
   }
 
   function cellStyle(seconds: number, max: number): string {

@@ -1,11 +1,11 @@
 <script lang="ts">
   import {
-    faCancel,
     faChevronLeft,
     faChevronRight,
-    faEdit,
+    faPen,
     faSave,
-    faTrash
+    faTrash,
+    faXmark
   } from '@fortawesome/free-solid-svg-icons';
   import { ReadingGoalFrequency } from '$lib/components/book-reader/book-reading-tracker/book-reading-tracker';
   import ConfirmDialog from '$lib/components/confirm-dialog.svelte';
@@ -294,12 +294,12 @@
         }}
       >
         {$t('dialog.cancel')}
-        <Fa icon={faCancel} />
+        <Fa icon={faXmark} />
       </button>
     {:else}
       <button class="settings-btn" on:click={() => (isInEditMode = true)}>
         {$t('goals.edit')}
-        <Fa icon={faEdit} />
+        <Fa icon={faPen} />
       </button>
       <button
         class="settings-btn settings-btn-danger"

@@ -4,16 +4,16 @@
   import { page } from '$app/stores';
   import Fa from 'svelte-fa';
   import {
-    faTrash,
+    faArrowsRotate,
     faExternalLinkAlt,
-    faPlus,
-    faDownload,
-    faPen,
+    faFileArrowUp,
+    faFolder,
     faLink,
-    faUnlink,
+    faPen,
+    faPlus,
     faShuffle,
-    faFileExport,
-    faFolder
+    faTrash,
+    faUnlink
   } from '@fortawesome/free-solid-svg-icons';
   import { onMount, onDestroy } from 'svelte';
   import PageHeader from '$lib/components/page-header/page-header.svelte';
@@ -552,32 +552,6 @@
 >
   <PageHeader icon={mergeEntries.NOTEBOOK.icon} titleKey="menu.notebook.title">
     <svelte:fragment slot="left">
-      <!-- The search field keeps its box: it shows a value the reader typed,
-           which no icon can stand in for. Everything else is icon + tooltip. -->
-      <input
-        type="search"
-        placeholder={$t('notebook.search')}
-        title={$t('notebook.search.syntaxHint')}
-        class="mx-2 h-8 w-40 min-w-0 rounded-md border border-current/30 bg-transparent px-2 text-body outline-none placeholder:text-current/50 focus:border-current/60 md:w-64"
-        bind:value={query}
-        on:input={onQueryInput}
-      />
-      <select
-        class="h-8 rounded-md border border-current/30 bg-transparent py-0 pl-2 text-body outline-none"
-        style="color:var(--menu-foreground);"
-        value={sortKey}
-        on:change={setSort}
-        title={$t('notebook.sort.tooltip')}
-      >
-        <option value="auto">{$t('notebook.sort.auto')}</option>
-        <option value="modified">{$t('notebook.sort.modified')}</option>
-        <option value="created">{$t('notebook.sort.created')}</option>
-        <option value="relevance">{$t('notebook.sort.relevance')}</option>
-      </select>
-      <span class="ml-2 text-xs text-menu-muted tabular-nums">{filtered.length}/{highlights.length}</span>
-    </svelte:fragment>
-
-    <svelte:fragment slot="right">
       <button
         type="button"
         class={baseIconClasses}
@@ -604,7 +578,7 @@
         on:click={exportMarkdown}
         disabled={!filtered.length}
       >
-        <Fa icon={faDownload} />
+        <Fa icon={faFileArrowUp} />
       </button>
       {#if isTauri()}
         {#if $obsidianVaultPath$}
@@ -616,7 +590,7 @@
             title="{syncing ? $t('notebook.syncing') : $t('notebook.syncToVault')} — {$obsidianVaultPath$}"
             aria-label={$t('notebook.syncToVault')}
           >
-            <Fa icon={faFileExport} spin={syncing} />
+            <Fa icon={faArrowsRotate} spin={syncing} />
           </button>
           <button
             type="button"
@@ -648,7 +622,30 @@
 
   {#if highlights.length}
     <div class="flex flex-wrap items-center gap-2 border-b border-current/10 px-4 py-2 text-xs">
-      <span class="text-muted">{$t('notebook.colorLabel')}</span>
+      <!-- The search field keeps its box: it shows a value the reader typed,
+           which no icon can stand in for. It sits with the other filters so
+           the top bar holds only actions, like every other page's. -->
+      <input
+        type="search"
+        placeholder={$t('notebook.search')}
+        title={$t('notebook.search.syntaxHint')}
+        class="h-8 w-40 min-w-0 rounded-md border border-current/30 bg-transparent px-2 text-body outline-none placeholder:text-current/50 focus:border-current/60 md:w-64"
+        bind:value={query}
+        on:input={onQueryInput}
+      />
+      <select
+        class="h-8 rounded-md border border-current/30 bg-transparent py-0 pl-2 text-body outline-none"
+        value={sortKey}
+        on:change={setSort}
+        title={$t('notebook.sort.tooltip')}
+      >
+        <option value="auto">{$t('notebook.sort.auto')}</option>
+        <option value="modified">{$t('notebook.sort.modified')}</option>
+        <option value="created">{$t('notebook.sort.created')}</option>
+        <option value="relevance">{$t('notebook.sort.relevance')}</option>
+      </select>
+      <span class="text-muted tabular-nums">{filtered.length}/{highlights.length}</span>
+      <span class="ml-2 text-muted">{$t('notebook.colorLabel')}</span>
       {#each HIGHLIGHT_SLOTS as c (c)}
         <button
           type="button"

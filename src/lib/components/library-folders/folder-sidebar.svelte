@@ -3,8 +3,8 @@
     faBoxArchive,
     faFolder,
     faFolderOpen,
+    faPen,
     faPlus,
-    faPencil,
     faTrash
   } from '@fortawesome/free-solid-svg-icons';
   import { dialogManager } from '$lib/data/dialog-manager';
@@ -282,7 +282,7 @@
           class="btn-icon btn-icon-sm -my-1 pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-60 hover:!opacity-100"
           on:click|stopPropagation={() => startRename(folder.id, folder.name)}
         >
-          <Fa icon={faPencil} />
+          <Fa icon={faPen} />
         </button>
         <button
           type="button"

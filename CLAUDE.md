@@ -79,6 +79,28 @@ ESLint 走「少而准」路线，只开确实咬过这个仓库的规则，**�
 - **禁止「隐形但可点」的控件**：hover-reveal 的按钮在未激活时必须保持 `pointer-events-none`，只允许视觉 preview。两个 FAB 栈相邻时斜划误触就是这么修的
 - PWA 的 `readingActive` 语义：打字机 = `playing`；手动阅读（PDF / 滑屏）= 3 分钟交互窗口内。唤醒锁和阅读计时都挂在这个标志上，改动前想清楚两边
 
+### 图标语义
+
+一个意思一个图标，一个图标一个意思。加按钮前先查这张表，别凭感觉挑：
+
+| 意思 | 图标 | 备注 |
+|---|---|---|
+| 设置页（全局） | `faCog` | 只给导航里的「设置」 |
+| 本页/本面板的设置 | `faSliders` | 阅读器设置抽屉、统计设置、AI 抽屉设置、书库筛选与显示 |
+| 导入 / 导出（文件） | `faFileArrowDown` / `faFileArrowUp` | 箭头进 / 出文件 |
+| 同步 | `faArrowsRotate` | 刷新/重试用 `faRotateRight` |
+| AI | `faWandMagicSparkles` | 不用机器人 |
+| OCR | `faFileLines` | 放大镜只表示搜索 |
+| 翻译 | `faScroll` | `faLanguage` 是「选语言」 |
+| 计时器 | `faStopwatch` | `faClock` 是统计里的「阅读时段」 |
+| 滚动 / 分页视图 | `faArrowsUpDown` / `faBookOpen` | 按钮显示当前模式 |
+| 编辑 / 重命名 | `faPen` | 删除一律 `faTrash`，取消/关闭 `faXmark` |
+
+「会话」不是阅读统计里的词（中文里是对话的意思）：一次连续阅读叫「阅读时段」，
+计数说「N 次阅读」。「时段」因此只留给它：统计页的时间范围选择器叫「范围」，正文里
+说「这段时间」。`StatisticsTab.SESSIONS = '会话'` 是存进 localStorage 的
+标识，不是文案，不要改。
+
 ### 主题调色板契约
 
 写任何浮层 / 菜单 / 对话框时必须走主题变量，禁止用 `bg-white/N` / `bg-black/N` / 具体 rgba 硬编码——主题一换就废。两套语义色，各归各的浮层类型：

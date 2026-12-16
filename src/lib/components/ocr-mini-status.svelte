@@ -3,7 +3,7 @@
   import { page } from '$app/stores';
   import { goto } from '$app/navigation';
   import Fa from 'svelte-fa';
-  import { faMagnifyingGlass } from '@fortawesome/free-solid-svg-icons';
+  import { faFileLines } from '@fortawesome/free-solid-svg-icons';
   import { pagePath } from '$lib/data/env';
   import { ocrJob$, clearOcrJob } from '$lib/functions/file-loaders/pdf/ocr-job-manager';
   import { t } from '$lib/i18n';
@@ -31,7 +31,7 @@
 
 {#if visible && $ocrJob$}
   <button type="button" class="mini" on:click={openBook} title={$t('ocrMini.jumpToBook')}>
-    <Fa icon={faMagnifyingGlass} />
+    <Fa icon={faFileLines} />
     {#if $ocrJob$.status === 'running'}
       <span class="label">OCR · {$ocrJob$.bookTitle}</span>
       <span class="pct">{$ocrJob$.progress.page} / {$ocrJob$.progress.total || '?'}</span>

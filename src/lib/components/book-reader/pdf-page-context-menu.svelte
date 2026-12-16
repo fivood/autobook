@@ -2,7 +2,7 @@
   import { browser } from '$app/environment';
   import { onMount, onDestroy } from 'svelte';
   import Fa from 'svelte-fa';
-  import { faMagnifyingGlass, faRotateRight } from '@fortawesome/free-solid-svg-icons';
+  import { faLanguage, faRotateRight } from '@fortawesome/free-solid-svg-icons';
   import { database, ocrModelProfile$, pdfOcrLang$ } from '$lib/data/store';
   import { runOcrOnPage } from '$lib/functions/file-loaders/pdf/pdf-ocr-runner';
   import type { BooksDbBookData } from '$lib/data/database/books-db/versions/books-db';
@@ -112,7 +112,7 @@
         <span class="meta">{$t(OCR_LANGUAGE_OPTIONS.find((l) => l.code === savedLang)?.labelKey || '') || savedLang}</span>
       </button>
       <button class="item menu-item" on:click={() => (showLangPicker = true)}>
-        <Fa icon={faMagnifyingGlass} size="xs" />
+        <Fa icon={faLanguage} size="xs" />
         <span>{$t('pdfCtx.otherLanguage')}</span>
       </button>
     {:else}

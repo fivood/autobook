@@ -3048,8 +3048,13 @@ ${$t('reader.ttsFailed.hint')}`
 {/if}
 
 {#if showHeader}
+  <!-- 100vw, not inset-x-0: scroll mode has a page scrollbar and paged mode
+       has none, so a bar sized to the layout viewport narrowed by its width
+       and every right-hand button jumped on switching — with the switch
+       itself among them. The root scrollbar paints over fixed boxes, so the
+       part of the bar under it is simply hidden. -->
   <div
-    class="elevation-4 writing-horizontal-tb fixed inset-x-0 top-0 z-10 w-full"
+    class="elevation-4 writing-horizontal-tb fixed left-0 top-0 z-10 w-screen"
     transition:fly|local={{ y: -300, duration: 180, easing: quintInOut }}
     use:clickOutside={() => (showHeader = false)}
   >

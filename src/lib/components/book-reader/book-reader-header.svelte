@@ -2,19 +2,21 @@
   import { browser } from '$app/environment';
   import { faBookmark as farBookmark } from '@fortawesome/free-regular-svg-icons';
   import {
+    faArrowsUpDown,
     faBookmark as fasBookmark,
+    faBookOpen,
     faCrosshairs,
     faExpand,
     faFlag,
-    faThumbtack,
     faHighlighter,
     faImages,
     faList,
     faMagnifyingGlass,
     faPenToSquare,
-    faRobot,
     faRotateLeft,
     faSliders,
+    faThumbtack,
+    faWandMagicSparkles,
     type IconDefinition
   } from '@fortawesome/free-solid-svg-icons';
   import { readerImageGalleryPictures$ } from '$lib/components/book-reader/book-reader-image-gallery/book-reader-image-gallery';
@@ -59,6 +61,9 @@
    * and right icon groups when the header slides down — reader wanted
    * to know which book they're reading without going back to library. */
   export let bookTitle = '';
+
+  $: viewModeKey =
+    $viewMode$ === ViewMode.Paginated ? 'reader.viewMode.paginated' : 'reader.viewMode.continuous';
 
   const dispatch = createEventDispatcher<{
     tocClick: void;
@@ -288,7 +293,7 @@
         on:click={() => dispatch('aiClick')}
         on:keyup={activateOnKeyup}
       >
-        <Fa icon={faRobot} />
+        <Fa icon={faWandMagicSparkles} />
       </div>
     {/if}
     <div
@@ -313,6 +318,19 @@
         <Fa icon={faRotateLeft} />
       </div>
     {/if}
+    <!-- Opens on this side, like the highlights and gallery drawers. -->
+    <div
+      tabindex="0"
+      role="button"
+      aria-label={$t('reader.readingSettings')} title={$t('reader.readingSettings')}
+      class={baseIconClasses}
+      on:click={() => dispatch('settingsClick')}
+      on:keyup={activateOnKeyup}
+    >
+      <!-- Not the settings page's gear: this opens a drawer over the book,
+           the same sliders icon the statistics page uses for its own drawer. -->
+      <Fa icon={faSliders} />
+    </div>
   </div>
 
   {#if bookTitle}
@@ -325,6 +343,19 @@
   {/if}
 
   <div class="flex transform-gpu {translateXHeaderFa}">
+    <!-- One slot that shows the current mode; a click switches to the other. -->
+    <div
+      tabindex="0"
+      role="button"
+      aria-label={$t(viewModeKey)}
+      title={$t(viewModeKey)}
+      class={baseIconClasses}
+      on:click={() =>
+        viewMode$.next($viewMode$ === ViewMode.Paginated ? ViewMode.Continuous : ViewMode.Paginated)}
+      on:keyup={activateOnKeyup}
+    >
+      <Fa icon={$viewMode$ === ViewMode.Paginated ? faBookOpen : faArrowsUpDown} />
+    </div>
     {#if showFullscreenButton}
       <div
         tabindex="0"
@@ -344,18 +375,6 @@
       mergeTo={mergeEntries.MORE}
       on:action={({ detail }) => dispatchOverflow(detail)}
     />
-    <div
-      tabindex="0"
-      role="button"
-      aria-label={$t('reader.readingSettings')} title={$t('reader.readingSettings')}
-      class={baseIconClasses}
-      on:click={() => dispatch('settingsClick')}
-      on:keyup={activateOnKeyup}
-    >
-      <!-- Not the settings page's gear: this opens a drawer over the book,
-           the same sliders icon the statistics page uses for its own drawer. -->
-      <Fa icon={faSliders} />
-    </div>
     <!-- 书库 leaves the book; the rule keeps it from reading as one more
          in-book tool next to 设置. -->
     <div class="mx-1 h-5 w-px shrink-0 self-center bg-current/30"></div>

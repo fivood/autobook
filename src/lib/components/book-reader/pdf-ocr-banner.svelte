@@ -2,9 +2,9 @@
   import { createEventDispatcher, onMount } from 'svelte';
   import Fa from 'svelte-fa';
   import {
-    faTimes,
-    faMagnifyingGlass,
+    faFileLines,
     faStop,
+    faTimes,
     faWandMagicSparkles
   } from '@fortawesome/free-solid-svg-icons';
   import type { BooksDbBookData } from '$lib/data/database/books-db/versions/books-db';
@@ -157,7 +157,7 @@
 {#if !dismissed && !skippedForThisBook && $pdfOcrPromptEnabled$}
   <div class="banner">
     {#if jobForThisBook?.status === 'running'}
-      <Fa icon={faMagnifyingGlass} class="ico" />
+      <Fa icon={faFileLines} class="ico" />
       <div class="text">
         <div class="title">{$t('ocrBanner.running', { page: jobForThisBook.progress.page, total: jobForThisBook.progress.total })}</div>
         {#if jobForThisBook.progress.text}
@@ -168,7 +168,7 @@
       </div>
       <button class="btn danger" on:click={abortOcrJob}><Fa icon={faStop} size="xs" /> {$t('ocrBanner.abort')}</button>
     {:else if jobForThisBook?.status === 'finished'}
-      <Fa icon={faMagnifyingGlass} class="ico" />
+      <Fa icon={faFileLines} class="ico" />
       <div class="text">
         {#if jobForThisBook.failedPages && jobForThisBook.failedPages >= (jobForThisBook.totalPages ?? jobForThisBook.progress.total)}
           <!-- Every page failed. Saying 「OCR 完成」 here is how a textless book
@@ -193,7 +193,7 @@
       <button class="btn primary" on:click={applyAndReload}>{$t('ocrBanner.applyReload')}</button>
       <button class="btn ghost" on:click={dismissResult} title={$t('ocrBanner.later')}><Fa icon={faTimes} /></button>
     {:else if jobForThisBook?.status === 'errored'}
-      <Fa icon={faMagnifyingGlass} class="ico" />
+      <Fa icon={faFileLines} class="ico" />
       <div class="text">
         <div class="title">{$t('ocrBanner.failed')}</div>
         <div class="meta">{jobForThisBook.error}</div>
@@ -201,7 +201,7 @@
       <button class="btn primary" on:click={start}>{$t('ocrBanner.retry')}</button>
       <button class="btn ghost" on:click={dismissResult}><Fa icon={faTimes} /></button>
     {:else}
-      <Fa icon={faMagnifyingGlass} class="ico" />
+      <Fa icon={faFileLines} class="ico" />
       <div class="text">
         <div class="title">{$t('ocrBanner.detected')}</div>
         <div class="meta">
