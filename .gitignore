@@ -29,6 +29,7 @@ test-dicts/
 static/vendor/libarchive/
 static/vendor/ort/
 static/vendor/pdfjs/
+static/vendor/paddleocr/
 
 # 本地 AI 验证密钥，永不提交
 ai-verify.local.json

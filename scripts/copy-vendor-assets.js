@@ -54,3 +54,18 @@ copyFiles('node_modules/onnxruntime-web/dist', path.join(root, 'static/vendor/or
 copyDir('node_modules/pdfjs-dist/cmaps', path.join(root, 'static/vendor/pdfjs/cmaps'));
 copyDir('node_modules/pdfjs-dist/standard_fonts', path.join(root, 'static/vendor/pdfjs/standard_fonts'));
 copyDir('node_modules/pdfjs-dist/wasm', path.join(root, 'static/vendor/pdfjs/wasm'));
+
+// PaddleOCR.js's worker bundle (OpenCV + ONNX Runtime, self-contained),
+// renamed without its build hash so static/ocr-worker.js can import it at a
+// fixed path. OCR has to run in a worker: OpenCV's embind builds functions
+// with `new Function` and ORT compiles WASM, and the page CSP (HTML only —
+// Tauri adds no CSP header to plain .js) forbids both on the main thread.
+{
+  const srcDir = 'node_modules/@paddleocr/paddleocr-js/dist/assets';
+  const entry = fs.readdirSync(path.join(root, srcDir)).find((f) => /^worker-entry-.*\.js$/.test(f));
+  if (!entry) throw new Error(`[vendor] no worker-entry-*.js in ${srcDir}`);
+  const dstDir = path.join(root, 'static/vendor/paddleocr');
+  fs.mkdirSync(dstDir, { recursive: true });
+  fs.copyFileSync(path.join(root, srcDir, entry), path.join(dstDir, 'worker-entry.js'));
+  console.log(`[vendor] ${srcDir}/${entry} -> static/vendor/paddleocr/worker-entry.js`);
+}

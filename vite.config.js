@@ -34,6 +34,18 @@ const config = {
   define: {
     __APP_VERSION__: JSON.stringify(pkgVersion)
   },
+  resolve: {
+    // OCR runs in a worker with its own bundled OpenCV; the page copy would
+    // only trip the CSP on load. See opencv-page-stub.ts.
+    alias: [
+      {
+        find: /^@techstark\/opencv-js$/,
+        replacement: fileURLToPath(
+          new URL('./src/lib/functions/file-loaders/pdf/opencv-page-stub.ts', import.meta.url)
+        )
+      }
+    ]
+  },
   build: {
     minify: false,
     cssMinify: false

@@ -46,7 +46,6 @@
   import Fa from 'svelte-fa';
   import type { AutoReader, AutoScroller, BookmarkManager, PageManager } from '../types';
   import { createAutoReader } from '../auto-reader-factory';
-  import { ttsEngine$ } from '$lib/data/store';
   import { AutoScrollerContinuous } from './auto-scroller-continuous';
   import { BookmarkManagerContinuous, type BookmarkPosData } from './bookmark-manager-continuous';
   import { CharacterStatsCalculator } from './character-stats-calculator';
@@ -390,7 +389,7 @@
     );
     autoScroller = autoScrollerConcrete;
 
-    autoReaderConcrete = createAutoReader($ttsEngine$, destroy$);
+    autoReaderConcrete = createAutoReader(language, destroy$);
     if (language) autoReaderConcrete.lang = language;
     // No onBoundary here: /b's own handler owns that slot (it is a single
     // property, so whatever was assigned here was overwritten anyway) and it

@@ -110,8 +110,6 @@ export const MODELS: ModelEntry[] = [
 // ── PaddleOCR download tracking ────────────────────────────────────────
 const LEGACY_OCR_DOWNLOADED_KEY = 'ocrModelsDownloaded';
 const OCR_DOWNLOADED_KEY_PREFIX = 'ocrModelsDownloaded:';
-const OCR_MODEL_URL_PATTERN = /(?:PP-OCRv(?:5|6)|korean_PP-OCRv5).*_onnx_infer\.tar/;
-
 import type { OcrModelProfile } from '$lib/functions/file-loaders/pdf/ocr-options';
 
 import { writable } from 'svelte/store';
@@ -168,76 +166,41 @@ export function markOcrDownloaded(profile: OcrModelProfile) {
   }
 }
 
+export interface OcrDownloadReport {
+  name: string;
+  loaded: number;
+  total: number;
+  state: 'progress' | 'done' | 'failed';
+}
+
+const ocrDownloads = new Map<string, { loaded: number; total: number }>();
+const OCR_DOWNLOAD_IDLE: OcrDownloadProgress = { downloading: false, loaded: 0, total: 0, files: [] };
+
 /**
- * Wrap window.fetch to track PaddleOCR model downloads. Called once at app
- * boot (see +layout). Non-invasive: only observes requests whose URL matches
- * the PaddleOCR model tarballs, streams the response to measure progress into
- * `ocrDownloadProgress$`, and marks "downloaded" when all complete.
+ * Progress posted by static/ocr-worker.js, which is where the PaddleOCR model
+ * tarballs are fetched. v5/v6 profiles download det + rec (2 files), the
+ * Korean profile a single rec model, so finish when every file reported is
+ * done rather than after a fixed count.
  */
-export function installOcrFetchTracker(): () => void {
-  if (typeof window === 'undefined' || !window.fetch || !('ReadableStream' in window)) return () => {};
-  const orig = window.fetch.bind(window) as typeof fetch;
-  const files = new Map<string, { loaded: number; total: number }>();
-  let started = false;
-
-  const publish = () => {
-    const list = [...files.entries()].map(([name, f]) => ({
-      name,
-      loaded: f.loaded,
-      total: f.total
-    }));
-    const total = list.reduce((s, f) => s + (f.total || 0), 0);
-    const loaded = list.reduce((s, f) => s + f.loaded, 0);
-    ocrDownloadProgress$.set({ downloading: started, loaded, total, files: list });
-  };
-
-  window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : (input as Request).url;
-    const isOcrModel = OCR_MODEL_URL_PATTERN.test(url);
-    const res = await orig(input, init);
-    if (!isOcrModel || !res.ok || !res.body) return res;
-    // Count progress on a *clone*, leaving the original body untouched for
-    // PaddleOCR to consume. `res.blob()` would re-read the stream PaddleOCR
-    // is also reading — breaking its download.
-    const name = url.slice(url.lastIndexOf('/') + 1);
-    const total = Number(res.headers.get('content-length')) || 0;
-    files.set(name, { loaded: 0, total });
-    started = true;
-    publish();
-    const reader = res.clone().body!.getReader();
-    (async () => {
-      try {
-        for (;;) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          const f = files.get(name);
-          if (f) {
-            f.loaded += value?.byteLength || 0;
-            publish();
-          }
-        }
-        const f = files.get(name);
-        if (f) {
-          if (!f.total) f.total = f.loaded;
-          f.loaded = f.total;
-        }
-        publish();
-        // v5/v6 profiles download det + rec (2 files); the Korean profile
-        // downloads a single rec model. Finish when every tracked file is done
-        // rather than assuming exactly two.
-        const all = [...files.values()];
-        if (all.length > 0 && all.every((x) => x.total > 0 && x.loaded >= x.total)) {
-          ocrDownloadProgress$.set({ downloading: false, loaded: 0, total: 0, files: [] });
-        }
-      } catch {
-        // Clone body read failed (e.g. cancelled) — stop tracking; original
-        // response is unaffected.
-        ocrDownloadProgress$.set({ downloading: false, loaded: 0, total: 0, files: [] });
-      }
-    })();
-    return res;
-  }) as typeof fetch;
-  return () => {
-    window.fetch = orig;
-  };
+export function reportOcrDownload(report: OcrDownloadReport): void {
+  if (report.state === 'failed') {
+    ocrDownloads.clear();
+    ocrDownloadProgress$.set(OCR_DOWNLOAD_IDLE);
+    return;
+  }
+  const done = report.state === 'done';
+  const total = report.total || (done ? report.loaded : 0);
+  ocrDownloads.set(report.name, { loaded: done ? total : report.loaded, total });
+  const files = [...ocrDownloads.entries()].map(([name, f]) => ({ name, ...f }));
+  if (files.every((f) => f.total > 0 && f.loaded >= f.total)) {
+    ocrDownloads.clear();
+    ocrDownloadProgress$.set(OCR_DOWNLOAD_IDLE);
+    return;
+  }
+  ocrDownloadProgress$.set({
+    downloading: true,
+    loaded: files.reduce((sum, f) => sum + f.loaded, 0),
+    total: files.reduce((sum, f) => sum + f.total, 0),
+    files
+  });
 }

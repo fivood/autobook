@@ -18,6 +18,7 @@
  * them quietly forced it — so "the suite is green" said nothing about the
  * paginated reader, which has its own key handling, bookmarking and layout.
  */
+import { readFileSync } from 'node:fs';
 import { connect } from './cdp-client.mjs';
 
 const TEST_TITLE = 'ZZ-冒烟测试用书';
@@ -129,10 +130,13 @@ async function scenario(name, fn, { allowErrors } = {}) {
 async function useMode(m) {
   mode = m;
   // lastStorageSource too: the test book lives in browser storage, and the
-  // per-scenario restore puts back the user's own source.
+  // per-scenario restore puts back the user's own source. ttsVoiceByLang
+  // cleared because it also holds a per-language engine, which would beat
+  // the plain ttsEngine the TTS scenarios pin.
   await session.evaluate(js`(() => {
     localStorage.setItem('viewMode', ${m});
     localStorage.setItem('lastStorageSource', 'browser');
+    localStorage.removeItem('ttsVoiceByLang');
     return 1;
   })()`);
 }
@@ -282,7 +286,10 @@ async function snapshotSettings() {
       'autoScrollMultiplier',
       'autoBookmark',
       'autoBookmarkTime',
-      'manualBookmark'
+      'manualBookmark',
+      'kokoroAccepted',
+      'kokoroDownloaded',
+      'ttsVoiceByLang'
     ];
     const out = {};
     for (const k of keys) out[k] = localStorage.getItem(k);
@@ -2164,6 +2171,87 @@ async function manualBookmarkSurvivesAutoSave(bookId) {
 }
 
 /**
+ * Run `body` (an async function's source, resolving to an object) on a fresh
+ * /manage page carrying the app's production CSP, which dev never serves.
+ * Fresh, so the modules under test are first evaluated under the policy; and
+ * the page is reloaded afterwards so no policy leaks into the next scenario.
+ * Throws if the policy did not take — a scenario passing without it proves
+ * nothing.
+ */
+async function underAppCsp(body) {
+  const conf = JSON.parse(readFileSync(new URL('../src-tauri/tauri.conf.json', import.meta.url), 'utf8'));
+  await goto('/manage', MANAGE_READY);
+  const out = await session.evaluate(`(async () => {
+    const meta = document.createElement('meta');
+    meta.httpEquiv = 'Content-Security-Policy';
+    meta.content = ${JSON.stringify(conf.app.security.csp)};
+    document.head.prepend(meta);
+    let wasmBlocked = false;
+    try { await WebAssembly.compile(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0])); } catch { wasmBlocked = true; }
+    try {
+      return { wasmBlocked, ...(await (${body})()) };
+    } catch (e) {
+      return { wasmBlocked, error: String(e && e.message || e).slice(0, 240) };
+    }
+  })()`);
+  await goto('/manage', MANAGE_READY);
+  if (!out.wasmBlocked) throw new Error('the CSP did not take effect on the page');
+  if (out.error) throw new Error(out.error);
+  return out;
+}
+
+/**
+ * Regression (1.63.0, user report): OCR failed on every page of every book in
+ * the installed app — "Evaluating a string as JavaScript violates the
+ * following Content Security Policy directive". OpenCV (inside PaddleOCR.js)
+ * runs `new Function` as it loads and ONNX Runtime compiles WASM; the app's CSP
+ * forbids both on the page. Dev serves no CSP, so for four months nothing here
+ * saw it. OCR now runs in static/ocr-worker.js, which Tauri serves without a
+ * CSP.
+ */
+async function ocrRunsUnderTheAppCsp() {
+  const out = await underAppCsp(`async () => {
+    const c = document.createElement('canvas');
+    c.width = 640; c.height = 160;
+    const g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, 640, 160);
+    g.fillStyle = '#000'; g.font = '56px "Microsoft YaHei", sans-serif';
+    g.fillText('园丁的十二个月', 40, 100);
+    const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
+    const ocr = await import('/src/lib/functions/file-loaders/pdf/pdf-ocr.ts');
+    const r = await ocr.ocrImageBlob(blob, 'ch', 'v6-small');
+    await ocr.disposeOcrWorker();
+    return { text: r.text };
+  }`);
+  if (!out.text.includes('园丁')) throw new Error(`OCR read "${out.text}"`);
+  return `页面套着生产 CSP，识别出「${out.text}」`;
+}
+
+/**
+ * Regression (found next to the OCR one, 1.63.0): Kokoro never spoke in the
+ * installed app — "no available backend found … Failed to fetch dynamically
+ * imported module: https://cdn.jsdelivr.net/…/ort-wasm-simd-threaded.jsep.mjs".
+ * transformers.js loads ONNX Runtime's glue from jsDelivr and compiles WASM,
+ * and the page CSP blocks both. Kokoro now runs in kokoro.worker.ts.
+ * Downloads the selected Kokoro model (~90 MB) where it was never used.
+ * `af_heart`: kokoro-js 1.2.1 accepts only the v1.0 voice names, on either
+ * model.
+ */
+async function kokoroRunsUnderTheAppCsp() {
+  const out = await underAppCsp(`async () => {
+    const store = await import('/src/lib/data/store.ts');
+    store.kokoroAccepted$.next(true);
+    const k = await import('/src/lib/components/book-reader/auto-reader-kokoro.ts');
+    await k.ensureKokoroLoaded();
+    const wav = await k.kokoroPreview('园丁的十二个月。', 'af_heart');
+    const head = new Uint8Array(await wav.slice(0, 4).arrayBuffer());
+    return { bytes: wav.size, riff: String.fromCharCode(...head) };
+  }`);
+  if (out.riff !== 'RIFF' || out.bytes < 10000) throw new Error(`got ${out.bytes} bytes starting "${out.riff}"`);
+  return `页面套着生产 CSP，合成出 ${Math.round(out.bytes / 1024)} KB 的 WAV`;
+}
+
+/**
  * Regression (Mac test R14, same on Windows): a Markdown note opening with
  * 「# 标题」 straight into 「## 小节」 showed the title alone on page 1, and the
  * paginated reader dropped `.md-section` with the section wrapper, so headings
@@ -2273,7 +2361,9 @@ try {
     ['书库：按格式筛选认得出去掉扩展名的书', formatFilterFindsTheBadgedBook, { modes: ONCE }],
     ['书库：悬停浮窗在右键时收起', rightClickDropsHoverPopover, { modes: ONCE }],
     ['书签：手动书签不被自动书签覆盖，R 能回去', manualBookmarkSurvivesAutoSave],
-    ['Markdown：标题不独占一页，分页下标题和列表有样式', markdownTitleSharesItsPage, { modes: ['paginated'] }]
+    ['Markdown：标题不独占一页，分页下标题和列表有样式', markdownTitleSharesItsPage, { modes: ['paginated'] }],
+    ['OCR：套着应用的 CSP 也能识别（安装版曾全部失败）', ocrRunsUnderTheAppCsp, { modes: ONCE }],
+    ['Kokoro：套着应用的 CSP 也能合成（安装版曾从不出声）', kokoroRunsUnderTheAppCsp, { modes: ONCE }]
   ];
 
   for (const m of MODES) {

@@ -39,6 +39,8 @@
   import { checkVoiceSelection } from '$lib/data/tts/voice-availability';
   import { pickWebVoice, voiceSpeaks } from '$lib/data/tts/web-voice-pick';
   import {
+    ENGINE_SLOT,
+    KOKORO_MODEL_SLOT,
     LANG_TAG,
     PREVIEW_TEXT,
     TTS_LANGS,
@@ -74,11 +76,11 @@
     { id: false, text: $t('settings.value.chapterEnd.continue') },
     { id: true, text: $t('settings.value.chapterEnd.stop') }
   ];
-  // Kokoro has no Korean voices, so it offers no Korean slot.
-  $: voiceLangOptions = TTS_LANGS.filter((id) => !($ttsEngine$ === 'kokoro' && id === 'ko')).map(
-    (id) => ({ id, text: $t(`settings.tts.lang.${id}`) })
-  );
-  $: if ($ttsEngine$ === 'kokoro' && activeLang === 'ko') activeLang = 'zh';
+  $: voiceLangOptions = TTS_LANGS.map((id) => ({ id, text: $t(`settings.tts.lang.${id}`) }));
+
+  // The engine of the slot being edited — everything below follows it.
+  // Unset slots show the global engine they fall back to.
+  $: engine = pickVoice($ttsVoiceByLang$, ENGINE_SLOT, activeLang, $ttsEngine$);
 
   // The engine stores below are the pre-slot values; they stand in for any
   // slot the user has not set, which is what keeps upgrades silent.
@@ -108,7 +110,7 @@
 
   async function loadSapiVoices() {
     sapiVoicesError = '';
-    if (!isTauri() || $ttsEngine$ !== 'sapi') {
+    if (!isTauri() || engine !== 'sapi') {
       sapiVoices = [];
       return;
     }
@@ -123,12 +125,12 @@
     }
   }
 
-  $: if ($ttsEngine$ === 'sapi') loadSapiVoices();
+  $: if (engine === 'sapi') loadSapiVoices();
 
   // Keep the saved Kokoro voice valid whenever the model switches. v1.0 and
   // v1.1-zh ship disjoint voice sets, so a v1.0 default (af_heart) would
   // trip a hard error inside kokoro.generate on v1.1-zh, and vice versa.
-  $: kokoroModelId = $kokoroModel$ as KokoroModelId;
+  $: kokoroModelId = pickVoice($ttsVoiceByLang$, KOKORO_MODEL_SLOT, activeLang, $kokoroModel$) as KokoroModelId;
   $: kokoroVoiceGroups = getKokoroVoiceGroups(kokoroModelId);
   const edgeVoiceGroups = getEdgeVoiceGroups();
   $: if (kokoroModelId) {
@@ -156,7 +158,7 @@
     }
   }
 
-  $: if ($ttsEngine$ === 'web') loadWebVoices();
+  $: if (engine === 'web') loadWebVoices();
 
   // A saved voice can outlive the voice itself — an uninstalled Windows voice
   // pack, settings carried to another machine, a retired Edge neural voice.
@@ -361,7 +363,7 @@
   async function kokoroEnsureLoad() {
     try {
       const { ensureKokoroLoaded } = await import('$lib/components/book-reader/auto-reader-kokoro');
-      await ensureKokoroLoaded();
+      await ensureKokoroLoaded(kokoroModelId);
     } catch {
       /* error already surfaced via kokoroLoadStatus$ */
     }
@@ -373,7 +375,7 @@
     const { invalidateKokoroSessionCache } = await import(
       '$lib/components/book-reader/auto-reader-kokoro'
     );
-    invalidateKokoroSessionCache($kokoroModel$);
+    invalidateKokoroSessionCache(kokoroModelId);
     kokoroLoadStatus$.next({ phase: 'idle', message: '', loaded: 0, total: 0 });
     await kokoroEnsureLoad();
   }
@@ -381,7 +383,7 @@
   /** Delete the cached model shards from browser Cache Storage. Confirmed
    *  via dialog because a bad click here is a 320 MB re-download. */
   async function kokoroDeleteCache() {
-    const modelId = $kokoroModel$;
+    const modelId = kokoroModelId;
     const ok = confirm(
       tImmediate('settings.tts.kokoro.deleteConfirm', {
         model: modelId,
@@ -401,7 +403,15 @@
   // accepted the download, kick a load. If the shards are already in Cache
   // Storage this resolves fast and flips phase to 'ready' — closing the
   // "reopened app, is it still there?" question without user action.
-  $: if (browser && $ttsEngine$ === 'kokoro' && $kokoroAccepted$ && $kokoroLoadStatus$.phase === 'idle') {
+  // Also when the status is about another model: the language slots can each
+  // pick their own, and the status should describe the one on screen.
+  $: if (
+    browser &&
+    engine === 'kokoro' &&
+    $kokoroAccepted$ &&
+    ($kokoroLoadStatus$.phase === 'idle' ||
+      ($kokoroLoadStatus$.phase !== 'loading' && $kokoroLoadStatus$.modelId !== kokoroModelId))
+  ) {
     kokoroEnsureLoad();
   }
 
@@ -445,7 +455,7 @@
     }
     if (typeof window !== 'undefined') window.speechSynthesis?.cancel();
 
-    if ($ttsEngine$ === 'web') {
+    if (engine === 'web') {
       const utt = new SpeechSynthesisUtterance(previewText);
       utt.lang = LANG_TAG[activeLang];
       // The voice reading would use, not whatever the platform defaults to:
@@ -469,7 +479,7 @@
       return;
     }
 
-    if ($ttsEngine$ === 'kokoro') {
+    if (engine === 'kokoro') {
       if (!$kokoroAccepted$) {
         previewState = 'error';
         previewMessage = tImmediate('settings.tts.kokoroDownloadFirst');
@@ -477,18 +487,10 @@
       }
       previewState = 'loading';
       try {
-        const { ensureKokoroLoaded, loadKokoroTtsClass } = await import('$lib/components/book-reader/auto-reader-kokoro');
-        await ensureKokoroLoaded();
-        const KokoroTTS = await loadKokoroTtsClass();
-        const tts = await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', {
-          dtype: 'q8',
-          device: 'wasm'
-        });
-        const audioOut = await tts.generate(previewText, { voice: kokoroVoice });
-        const blob: Blob =
-          typeof audioOut?.toBlob === 'function'
-            ? audioOut.toBlob()
-            : new Blob([audioOut?.audio?.buffer || audioOut], { type: 'audio/wav' });
+        // Through the worker, on the selected model (this used to load v1.0
+        // whatever was chosen).
+        const { kokoroPreview } = await import('$lib/components/book-reader/auto-reader-kokoro');
+        const blob = await kokoroPreview(previewText, kokoroVoice, kokoroModelId);
         const url = URL.createObjectURL(blob);
         previewAudio = new Audio(url);
         previewAudio.onended = () => {
@@ -513,7 +515,7 @@
     previewState = 'loading';
     try {
       const { invoke } = await import('@tauri-apps/api/core');
-      if ($ttsEngine$ === 'sapi') {
+      if (engine === 'sapi') {
         const b64 = await invoke<string>('sapi_speak', {
           text: previewText,
           voiceId: sapiVoice || null,
@@ -535,7 +537,7 @@
         };
         previewState = 'playing';
         await previewAudio.play();
-      } else if ($ttsEngine$ === 'edge') {
+      } else if (engine === 'edge') {
         const b64 = await invoke<string>('edge_tts_synthesize', {
           text: previewText,
           voice: edgeVoice || null,
@@ -558,7 +560,7 @@
         };
         previewState = 'playing';
         await previewAudio.play();
-      } else if ($ttsEngine$ === 'custom') {
+      } else if (engine === 'custom') {
         let headersObj: Record<string, string> = {};
         try {
           const parsed = JSON.parse($ttsCustomHeaders$ || '{}');
@@ -611,6 +613,14 @@
 {#if showSectionHeader}
   <SettingsSectionHeader title={$t('settings.section.tts')} hint={$t('settings.section.ttsHint')} />
 {/if}
+<!-- First: the engine, Kokoro model and voice below all belong to this slot. -->
+<SettingsItemGroup
+  title={$t('settings.item.voiceLang')}
+  tooltip={$t('settings.tip.voiceLang')}
+>
+  <ButtonToggleGroup options={voiceLangOptions} bind:selectedOptionId={activeLang} />
+</SettingsItemGroup>
+
 <SettingsItemGroup
   title={$t('settings.item.ttsEngine')}
   tooltip={$t('settings.tip.ttsEngine')}
@@ -619,14 +629,16 @@
     <div class="flex items-center gap-2 flex-wrap">
       <select
         class="settings-input px-2 py-1 text-sm max-w-[14rem] truncate"
-        bind:value={$ttsEngine$}
+        value={engine}
+        on:change={(e) => setVoiceForLang(ENGINE_SLOT, activeLang, e.currentTarget.value)}
       >
         <option value="web">{$t('settings.value.ttsEngine.web')}</option>
         {#if hasSystemSapi()}
           <option value="sapi">{$t('settings.value.ttsEngine.sapi')}</option>
         {/if}
         <option value="edge">{$t('settings.value.ttsEngine.edge')}</option>
-        <option value="kokoro">{$t('settings.value.ttsEngine.kokoro')}</option>
+        <!-- Kokoro has no Korean voices. -->
+        <option value="kokoro" disabled={activeLang === 'ko'}>{$t('settings.value.ttsEngine.kokoro')}</option>
         <option value="custom">{$t('settings.value.ttsEngine.custom')}</option>
       </select>
       <button
@@ -647,15 +659,6 @@
     {/if}
   </div>
 </SettingsItemGroup>
-
-{#if $ttsEngine$ !== 'custom'}
-  <SettingsItemGroup
-    title={$t('settings.item.voiceLang')}
-    tooltip={$t('settings.tip.voiceLang')}
-  >
-    <ButtonToggleGroup options={voiceLangOptions} bind:selectedOptionId={activeLang} />
-  </SettingsItemGroup>
-{/if}
 
 <SettingsItemGroup
   title={$t('settings.item.readingStart')}
@@ -709,7 +712,7 @@
   </div>
 </SettingsItemGroup>
 
-{#if $ttsEngine$ === 'kokoro'}
+{#if engine === 'kokoro'}
   <div class="lg:col-span-3">
     <SettingsItemGroup
       title={$t('settings.tts.kokoro.title')}
@@ -720,7 +723,8 @@
           <span class="text-xs text-muted">{$t('settings.tts.kokoro.model')}</span>
           <select
             class="settings-input max-w-full px-2 py-1 text-sm"
-            bind:value={$kokoroModel$}
+            value={kokoroModelId}
+            on:change={(e) => setVoiceForLang(KOKORO_MODEL_SLOT, activeLang, e.currentTarget.value)}
           >
             <option value="v1.1-zh">{$t('settings.tts.kokoro.modelZh')}</option>
             <option value="v1.0">{$t('settings.tts.kokoro.modelEn')}</option>
@@ -759,7 +763,7 @@
           <button class="settings-btn" on:click={kokoroRetryLoad}>{$t('common.retry')}</button>
         {:else if $kokoroLoadStatus$.phase === 'ready'}
           <div class="flex items-center flex-wrap gap-x-3 gap-y-1 text-xs">
-            <span style="color:rgb(34,197,94)">✓ {$t('settings.tts.kokoro.ready', { modelId: $kokoroLoadStatus$.modelId ?? $kokoroModel$ })}</span>
+            <span style="color:rgb(34,197,94)">✓ {$t('settings.tts.kokoro.ready', { modelId: $kokoroLoadStatus$.modelId ?? kokoroModelId })}</span>
             <button class="settings-btn settings-btn-icon" on:click={kokoroDeleteCache}>{$t('settings.tts.kokoro.delete')}</button>
           </div>
         {/if}
@@ -789,7 +793,7 @@
   </div>
 {/if}
 
-{#if $ttsEngine$ === 'edge'}
+{#if engine === 'edge'}
   <div class="lg:col-span-3">
     <SettingsItemGroup
       title={$t('settings.tts.edge.title')}
@@ -850,7 +854,7 @@
   </div>
 {/if}
 
-{#if $ttsEngine$ === 'sapi'}
+{#if engine === 'sapi'}
   <div class="lg:col-span-3">
     <SettingsItemGroup
       title={$t('settings.item.systemTtsVoice')}
@@ -886,7 +890,7 @@
   </div>
 {/if}
 
-{#if $ttsEngine$ === 'web'}
+{#if engine === 'web'}
   <div class="lg:col-span-3">
     <SettingsItemGroup
       title={$t('settings.tts.webVoices.title')}
@@ -922,7 +926,7 @@
   </div>
 {/if}
 
-{#if $ttsEngine$ === 'custom'}
+{#if engine === 'custom'}
   <div class="lg:col-span-3">
     <SettingsItemGroup
       title={$t('settings.item.customHttpTts')}

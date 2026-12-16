@@ -8,7 +8,6 @@
   import UpdateDialog from '$lib/components/updater/update-dialog.svelte';
   import { basePath, clearConsoleOnReload, isTauri, pagePath } from '$lib/data/env';
   import { dialogManager, type Dialog } from '$lib/data/dialog-manager';
-  import { installOcrFetchTracker } from '$lib/data/models-registry';
   import { checkForUpdate, pendingUpdate$ } from '$lib/functions/updater/check-for-update';
   import { recordHistoryEntry } from '$lib/functions/back-nav';
   import { syncAlwaysOnTop } from '$lib/functions/window-always-on-top';
@@ -249,9 +248,6 @@
   }
 
   onMount(async () => {
-    // Track PaddleOCR model downloads so the model manager can show
-    // "downloaded" without a cache-storage handle.
-    installOcrFetchTracker();
     // Always, not only with sync on: the loop also records statistics
     // deletions, which a later enable would otherwise pull straight back.
     if (browser) startSyncLoop();

@@ -48,7 +48,6 @@
   import { AutoScrollerContinuous } from '../book-reader-continuous/auto-scroller-continuous';
   import { domPositionToCharIndex } from '../auto-reader-shared';
   import { ttsIndexToCalculatorIndex } from '../tts-calculator-index';
-  import { ttsEngine$ } from '$lib/data/store';
   import { BookmarkManagerPaginated } from './bookmark-manager-paginated';
   import { PageManagerPaginated } from './page-manager-paginated';
   import { SectionCharacterStatsCalculator } from './section-character-stats-calculator';
@@ -224,7 +223,7 @@
   const destroy$ = new Subject<void>();
 
   onMount(() => {
-    autoReaderConcrete = createAutoReader($ttsEngine$, destroy$);
+    autoReaderConcrete = createAutoReader(language, destroy$);
     if (language) autoReaderConcrete.lang = language;
     autoReader = autoReaderConcrete;
 

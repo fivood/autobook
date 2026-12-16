@@ -6,6 +6,7 @@
 
 import type { Observable } from 'rxjs';
 import { isTauri } from '$lib/data/env';
+import { engineForLang, langSlotOf } from '$lib/data/tts/voice-by-lang';
 import { AutoReaderContinuous } from './auto-reader';
 import { AutoReaderCustom } from './auto-reader-custom';
 import { AutoReaderEdge } from './auto-reader-edge';
@@ -13,7 +14,9 @@ import { AutoReaderKokoro } from './auto-reader-kokoro';
 import { AutoReaderSapi } from './auto-reader-sapi';
 import type { AutoReader } from './types';
 
-export function createAutoReader(engine: string, destroy$: Observable<void>): AutoReader {
+/** `language`: the book's — the engine is chosen per language (voice-by-lang.ts). */
+export function createAutoReader(language: string | undefined, destroy$: Observable<void>): AutoReader {
+  const engine = engineForLang(langSlotOf(language));
   // Kokoro is browser-side ONNX so it's available in both Tauri and web builds.
   if (engine === 'kokoro') return new AutoReaderKokoro(destroy$);
   if (isTauri()) {

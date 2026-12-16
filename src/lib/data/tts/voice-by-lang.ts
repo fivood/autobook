@@ -18,7 +18,7 @@
  * store, which is what every pre-1.36 install has.
  */
 
-import { ttsVoiceByLang$ } from '$lib/data/store';
+import { kokoroModel$, ttsEngine$, ttsVoiceByLang$, type KokoroModelId } from '$lib/data/store';
 
 export const TTS_LANGS = ['zh', 'ja', 'en', 'ko'] as const;
 
@@ -88,4 +88,23 @@ export function setVoiceForLang(engine: string, lang: TtsLang, voiceId: string) 
   }
 
   ttsVoiceByLang$.next(next);
+}
+
+/**
+ * The engine, and Kokoro's model, are remembered per language too — in the
+ * same map under the pseudo-engines `engine` and `kokoroModel`, so they share
+ * the slot rules above. Wanted because the engine that reads Chinese well is
+ * rarely the one that reads English well. An unset slot falls back to the
+ * global ttsEngine$ / kokoroModel$: installs that never touch it read exactly
+ * as before.
+ */
+export const ENGINE_SLOT = 'engine';
+export const KOKORO_MODEL_SLOT = 'kokoroModel';
+
+export function engineForLang(lang: TtsLang): string {
+  return voiceForLang(ENGINE_SLOT, lang, ttsEngine$.getValue());
+}
+
+export function kokoroModelForLang(lang: TtsLang): KokoroModelId {
+  return voiceForLang(KOKORO_MODEL_SLOT, lang, kokoroModel$.getValue()) as KokoroModelId;
 }

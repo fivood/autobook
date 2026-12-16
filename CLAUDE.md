@@ -64,6 +64,7 @@ ESLint 走「少而准」路线，只开确实咬过这个仓库的规则，**�
 
 - **两套 book-id 空间**：书签用 IDB autoincrement id；笔记 / FS 卡片用 `stableIdFromTitle` hash。跨域关联必须经 title 桥接，不能拿一边的 id 查另一边
 - **OCR 固定 PaddleOCR.js + ORT WASM 单线程**。WebGPU EP 在 PP-OCRv5 上静默返回 0 结果（不抛错），不要「优化」回去；多线程 WASM 需要 COOP/COEP，是已知的未来项
+- **跑模型的库只能放在 Worker 里**：OCR 在 `static/ocr-worker.js`，Kokoro 在 `kokoro.worker.ts`。页面的 CSP 不许 `new Function`、WASM 编译和从 CDN 加载脚本，而 OpenCV（PaddleOCR.js 内置）一加载就要 `new Function`，transformers.js 从 jsDelivr 加载 ONNX Runtime 再编译 WASM；Tauri 只给 `.html` 加 CSP 头，Worker 的 `.js` 不受限。页面这边连 import 都不能带上 OpenCV，所以 `vite.config.js` 把 `@techstark/opencv-js` 别名到一个空模块。**开发版没有 CSP**，这类问题只在安装版出现（OCR 和 Kokoro 因此在安装版里坏了四个月）——往页面上加要 eval、WASM 或 CDN 脚本的库时，用冒烟套件里 `underAppCsp()` 的办法套上生产 CSP 再测
 - Paddle 返回的 poly 点是 `[x, y]` 元组，不是 `{x, y}` 对象
 - **blob URL 所有权归缓存**：`formattedBookCache` evict 时统一 revoke，Observable teardown 里不许 revoke（1.14.1 的破图 bug 就是这么来的）
 - pdfjs 的 cmaps / standard_fonts / wasm 必须整目录可访问（worker 运行时按目录 URL 找兄弟文件），单文件 `?url` import 会碎。两端都靠 postinstall 拷到 static

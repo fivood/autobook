@@ -31,7 +31,7 @@
  */
 
 import { pagePath } from '$lib/data/env';
-import { markOcrDownloaded } from '$lib/data/models-registry';
+import { markOcrDownloaded, reportOcrDownload, type OcrDownloadReport } from '$lib/data/models-registry';
 import {
   getOcrModelCreateOptions,
   isOcrLanguageSupported,
@@ -103,6 +103,18 @@ async function getOcrInstance(lang: OcrLanguage, profile: OcrModelProfile): Prom
   ocrInstancePromise = (async () => {
     const mod = await import('@paddleocr/paddleocr-js');
     const { KOREAN_REC_MODEL_URL, isKoreanProfile } = await import('./ocr-options');
+    // Never on the page: its CSP blocks OpenCV's `new Function` and ORT's WASM
+    // compile, so every page failed in the installed app. Why the worker
+    // escapes it: static/ocr-worker.js.
+    const worker = {
+      createWorker: () => {
+        const w = new Worker(`${pagePath}/ocr-worker.js`, { type: 'module' });
+        w.addEventListener('message', (e: MessageEvent) => {
+          if (e.data?.kind === 'autobook-ocr-download') reportOcrDownload(e.data as OcrDownloadReport);
+        });
+        return w;
+      }
+    };
     // Korean has no SDK asset and `lang:"korean"` is rejected by paddleocr-js
     // (0.4.2 supports only ch/cht/en/japan). Build it with an explicit rec
     // asset and omit `lang` so the lang/ocrVersion validation is skipped; the
@@ -111,6 +123,7 @@ async function getOcrInstance(lang: OcrLanguage, profile: OcrModelProfile): Prom
       ? {
           textRecognitionModelName: 'korean_PP-OCRv5_mobile_rec',
           textRecognitionModelAsset: { url: KOREAN_REC_MODEL_URL },
+          worker,
           ortOptions: {
             backend: 'wasm',
             wasmPaths: `${pagePath}/vendor/ort/`,
@@ -120,6 +133,7 @@ async function getOcrInstance(lang: OcrLanguage, profile: OcrModelProfile): Prom
       : {
           lang,
           ...getOcrModelCreateOptions(profile),
+          worker,
           // ORT wasm/mjs are served as static files (see postinstall).
           //
           // We pin to single-thread WASM. WebGPU initialized cleanly on the

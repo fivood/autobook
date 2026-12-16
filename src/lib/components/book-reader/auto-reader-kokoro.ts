@@ -4,9 +4,10 @@
  * All rights reserved.
  *
  * Kokoro-82M offline TTS — runs an ONNX model entirely in WebView2 via
- * onnxruntime-web (bundled with kokoro-js). After first download the models
- * are cached by transformers.js / browser Cache API so subsequent launches
- * need no network.
+ * onnxruntime-web (bundled with kokoro-js), inside kokoro.worker.ts: the page
+ * CSP blocks it on the main thread (see there). After first download the
+ * models are cached by transformers.js / browser Cache API so subsequent
+ * launches need no network.
  *
  * Playback, position tracking and prefetch live in BlobAutoReader. Inference
  * is seconds per sentence on the single WASM thread, which is precisely the
@@ -29,6 +30,8 @@ import {
   type KokoroLoadStatus,
   type KokoroModelId
 } from '$lib/data/store';
+import type { KokoroRequest, KokoroResponse } from './kokoro.worker';
+import { kokoroModelForLang, langSlotOf } from '$lib/data/tts/voice-by-lang';
 
 const KOKORO_DOWNLOADED_KEY = 'kokoroDownloaded';
 
@@ -54,26 +57,74 @@ export function isKokoroDownloaded(modelId: KokoroModelId): boolean {
   }
 }
 
-// One in-flight/settled TTS instance per model id — switching Kokoro variant
-// in settings invalidates the last one but keeps the earlier one cached in
-// case the user flips back.
-const ttsPromises = new Map<KokoroModelId, Promise<any>>();
+type KokoroReply = Exclude<KokoroResponse, { type: 'progress' | 'error' }>;
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 
-/** kokoro-js's TS bundle doesn't export the KokoroTTS class cleanly, so both
- *  the engine and the settings preview route through this single cast. */
-export async function loadKokoroTtsClass(): Promise<any> {
-  const mod = await import('kokoro-js');
-  return (mod as any).KokoroTTS;
+let worker: Worker | null = null;
+let nextRequestId = 1;
+const pending = new Map<
+  number,
+  {
+    resolve: (reply: KokoroReply) => void;
+    reject: (err: Error) => void;
+    onProgress?: (p: Extract<KokoroResponse, { type: 'progress' }>) => void;
+  }
+>();
+
+function kokoroWorker(): Worker {
+  if (worker) return worker;
+  worker = new Worker(new URL('./kokoro.worker.ts', import.meta.url), { type: 'module' });
+  worker.onmessage = (event: MessageEvent<KokoroResponse>) => {
+    const msg = event.data;
+    const waiter = pending.get(msg.id);
+    if (!waiter) return;
+    if (msg.type === 'progress') {
+      waiter.onProgress?.(msg);
+      return;
+    }
+    pending.delete(msg.id);
+    if (msg.type === 'error') waiter.reject(new Error(msg.message));
+    else waiter.resolve(msg);
+  };
+  worker.onerror = (event) => resetKokoroWorker(new Error(event.message || 'Kokoro worker failed to start'));
+  return worker;
 }
 
-async function loadModel(
+function ask(
+  req: DistributiveOmit<KokoroRequest, 'id'>,
+  onProgress?: (p: Extract<KokoroResponse, { type: 'progress' }>) => void
+): Promise<KokoroReply> {
+  const id = nextRequestId++;
+  return new Promise((resolve, reject) => {
+    pending.set(id, { resolve, reject, onProgress });
+    kokoroWorker().postMessage({ ...req, id });
+  });
+}
+
+/** End the worker: every loaded model goes with it, and so does a download
+ *  that stalled — which, on the page, could only be abandoned, not stopped. */
+function resetKokoroWorker(reason = new Error('Kokoro was reset')) {
+  worker?.terminate();
+  worker = null;
+  for (const waiter of pending.values()) waiter.reject(reason);
+  pending.clear();
+  modelLoads.clear();
+}
+
+// One in-flight/settled load per model id, resolving to that model's voice
+// ids. Switching variant in settings keeps the earlier one loaded in the
+// worker in case the user flips back.
+const modelLoads = new Map<KokoroModelId, Promise<string[]>>();
+
+const repoFor = (modelId: KokoroModelId) => KOKORO_MODEL_REPOS[modelId] ?? KOKORO_MODEL_REPOS['v1.1-zh'];
+
+function loadModel(
   modelId: KokoroModelId,
   onProgress: (status: KokoroLoadStatus) => void
-) {
-  const cached = ttsPromises.get(modelId);
+): Promise<string[]> {
+  const cached = modelLoads.get(modelId);
   if (cached) return cached;
 
-  const repo = KOKORO_MODEL_REPOS[modelId] ?? KOKORO_MODEL_REPOS['v1.1-zh'];
   const promise = (async () => {
     onProgress({
       phase: 'loading',
@@ -83,33 +134,23 @@ async function loadModel(
       modelId,
       lastProgressAt: Date.now()
     });
-    const KokoroTTS = await loadKokoroTtsClass();
-    if (!KokoroTTS?.from_pretrained) {
-      throw new Error('kokoro-js 模块加载异常（未找到 KokoroTTS.from_pretrained）');
-    }
-    const tts = await KokoroTTS.from_pretrained(repo, {
-      dtype: 'q8',
-      device: 'wasm',
-      progress_callback: (info: any) => {
-        if (info?.status === 'progress' || info?.status === 'download') {
-          onProgress({
-            phase: 'loading',
-            message: info?.file
-              ? tImmediate('kokoro.status.downloadingFile', { file: info.file })
-              : tImmediate('kokoro.status.downloading'),
-            loaded: Number(info?.loaded || 0),
-            total: Number(info?.total || 0),
-            modelId,
-            lastProgressAt: Date.now()
-          });
-        }
-      }
-    });
+    const reply = await ask({ type: 'load', repo: repoFor(modelId) }, (p) =>
+      onProgress({
+        phase: 'loading',
+        message: p.file
+          ? tImmediate('kokoro.status.downloadingFile', { file: p.file })
+          : tImmediate('kokoro.status.downloading'),
+        loaded: p.loaded,
+        total: p.total,
+        modelId,
+        lastProgressAt: Date.now()
+      })
+    );
     onProgress({ phase: 'ready', message: '', loaded: 0, total: 0, modelId });
     markKokoroDownloaded(modelId);
-    return tts;
+    return reply.type === 'loaded' ? reply.voices : [];
   })().catch((err) => {
-    ttsPromises.delete(modelId);
+    modelLoads.delete(modelId);
     onProgress({
       phase: 'errored',
       message: err?.message || String(err),
@@ -119,8 +160,21 @@ async function loadModel(
     });
     throw err;
   });
-  ttsPromises.set(modelId, promise);
+  modelLoads.set(modelId, promise);
   return promise;
+}
+
+async function generate(modelId: KokoroModelId, text: string, voice: string): Promise<Blob> {
+  const reply = await ask({ type: 'generate', repo: repoFor(modelId), text, voice });
+  if (reply.type !== 'audio') throw new Error(`Kokoro answered ${reply.type} to generate`);
+  return reply.wav;
+}
+
+/** The settings preview, on the model and voice of the language slot being
+ *  edited; the settings page has already checked the voice against it. */
+export async function kokoroPreview(text: string, voice: string, modelId: KokoroModelId): Promise<Blob> {
+  await loadModel(modelId, (s) => kokoroLoadStatus$.next(s));
+  return generate(modelId, text, voice);
 }
 
 export class AutoReaderKokoro extends BlobAutoReader {
@@ -145,10 +199,10 @@ export class AutoReaderKokoro extends BlobAutoReader {
   }
 
   protected async synthesize(text: string): Promise<Blob> {
-    const modelId = (kokoroModel$.getValue() as KokoroModelId) || 'v1.1-zh';
-    let tts: any;
+    const modelId = kokoroModelForLang(langSlotOf(this._lang));
+    let voices: string[];
     try {
-      tts = await loadModel(modelId, (status) => kokoroLoadStatus$.next(status));
+      voices = await loadModel(modelId, (status) => kokoroLoadStatus$.next(status));
     } catch (err: any) {
       throw new Error(tImmediate('kokoro.status.loadFailed', { detail: err?.message || String(err) }));
     }
@@ -159,7 +213,6 @@ export class AutoReaderKokoro extends BlobAutoReader {
     // from one is guaranteed invalid on the other — kokoro.generate would
     // throw. Prefer a Chinese voice on v1.1-zh, English (af_) on v1.0.
     let voiceId = this._voiceId || kokoroVoiceId$.getValue();
-    const voices = tts?.voices ? Object.keys(tts.voices) : [];
     if (voices.length && (!voiceId || !voices.includes(voiceId))) {
       const preferChinese = modelId === 'v1.1-zh';
       const fallback =
@@ -175,29 +228,21 @@ export class AutoReaderKokoro extends BlobAutoReader {
       kokoroVoiceId$.next(voiceId);
     }
 
-    const audioOut = await tts.generate(text, { voice: voiceId });
-
-    // kokoro-js returns a RawAudio whose .toBlob() yields a WAV blob.
-    return typeof audioOut?.toBlob === 'function'
-      ? audioOut.toBlob()
-      : new Blob([audioOut?.audio?.buffer || audioOut], { type: 'audio/wav' });
+    return generate(modelId, text, voiceId);
   }
 }
 
-/** Pre-warm the model so the first sentence doesn't wait for download. */
-export async function ensureKokoroLoaded(): Promise<void> {
+/** Pre-warm a model so the first sentence doesn't wait for download. */
+export async function ensureKokoroLoaded(modelId: KokoroModelId = kokoroModel$.getValue() as KokoroModelId): Promise<void> {
   if (!kokoroAccepted$.getValue()) return;
-  const modelId = (kokoroModel$.getValue() as KokoroModelId) || 'v1.1-zh';
   await loadModel(modelId, (s) => kokoroLoadStatus$.next(s));
 }
 
-/** Drop the in-session cached promise for one model. Needed after a stall so
- *  a retry actually re-runs `from_pretrained` instead of awaiting the stuck
- *  promise `ttsPromises` still holds. Underlying fetch can't be aborted (no
- *  cancel signal in kokoro-js's public API), but transformers.js will
- *  short-circuit on the second call once the browser Cache stores the bytes. */
-export function invalidateKokoroSessionCache(modelId: KokoroModelId): void {
-  ttsPromises.delete(modelId);
+/** Start over after a stall, so a retry re-runs `from_pretrained` instead of
+ *  awaiting the stuck load. Ending the worker also stops the stuck download;
+ *  files already in the browser Cache are not fetched again. */
+export function invalidateKokoroSessionCache(_modelId: KokoroModelId): void {
+  resetKokoroWorker();
 }
 
 /** Wipe the on-disk Kokoro cache for one model (transformers.js stores each
@@ -206,7 +251,8 @@ export function invalidateKokoroSessionCache(modelId: KokoroModelId): void {
  *  Errors are silent — this is best-effort disk cleanup and any surviving
  *  entry will just be re-fetched or overwritten on next use. */
 export async function deleteKokoroCache(modelId: KokoroModelId): Promise<void> {
-  ttsPromises.delete(modelId);
+  // The worker keeps loaded models in memory; drop them with the files.
+  resetKokoroWorker();
   try {
     const raw = localStorage.getItem(KOKORO_DOWNLOADED_KEY);
     if (raw) {
