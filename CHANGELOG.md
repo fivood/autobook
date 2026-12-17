@@ -13,6 +13,7 @@
 - 修：整本 OCR 时在「翻译」里跑漫画 OCR，两边互相打断（报 worker instance has been disposed）
 - 修：OCR 模型下载失败过一次后，网络恢复了识别也一直失败，要重启应用
 - 修：中止整本 OCR 后提示「OCR 失败」
+- 修：「翻译」里打开 RAR 格式的 .cbr 漫画报错（End of central directory not found）
 
 ## 1.64.0
 

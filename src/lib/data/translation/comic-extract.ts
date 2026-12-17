@@ -1,5 +1,7 @@
 import { BlobReader, BlobWriter, ZipReader, type Entry } from '@zip.js/zip.js';
 import pLimit from 'p-limit';
+import { pagePath } from '$lib/data/env';
+import { tImmediate } from '$lib/i18n';
 
 const IMAGE_RE = /\.(jpe?g|png|webp|gif|bmp)$/i;
 
@@ -45,6 +47,10 @@ export interface ComicExtractResult {
 
 export async function extractComicPages(file: File): Promise<ComicExtractResult> {
   const fallbackTitle = file.name.replace(/\.(cbz|cbr)$/i, '');
+  // A .cbr is usually a real RAR, which zip.js cannot read: every one failed
+  // with "End of central directory not found". Only a zip starts with "PK".
+  const magic = new Uint8Array(await file.slice(0, 2).arrayBuffer());
+  if (magic[0] !== 0x50 || magic[1] !== 0x4b) return extractArchivePages(file, fallbackTitle);
   const reader = new ZipReader(new BlobReader(file));
   try {
     const allEntries = (await reader.getEntries()).filter(
@@ -90,5 +96,33 @@ export async function extractComicPages(file: File): Promise<ComicExtractResult>
     return { title, pageBlobs };
   } finally {
     await reader.close();
+  }
+}
+
+/** RAR / 7z comics, through the same libarchive worker the library's CBR import uses (load-cbr.ts). */
+async function extractArchivePages(file: File, title: string): Promise<ComicExtractResult> {
+  const { Archive } = await import('libarchive.js');
+  Archive.init({
+    getWorker: () => new Worker(`${pagePath}/vendor/libarchive/worker-bundle.js`, { type: 'module' })
+  });
+  const archive = await Archive.open(file);
+  try {
+    const entries = (await archive.getFilesArray()) as Array<{
+      file: { name: string; extract(): Promise<File> };
+      path: string;
+    }>;
+    const images = entries
+      .filter((e) => IMAGE_RE.test(e.file.name))
+      .sort((a, b) => naturalCompare(a.path + a.file.name, b.path + b.file.name));
+    if (!images.length) throw new Error(tImmediate('import.comicNoImages'));
+    const pageBlobs: Blob[] = [];
+    // libarchive's worker extracts one entry at a time anyway.
+    for (const e of images) {
+      const raw = await e.file.extract();
+      pageBlobs.push(new Blob([await raw.arrayBuffer()], { type: mimeFromExt(e.file.name) }));
+    }
+    return { title, pageBlobs };
+  } finally {
+    await archive.close();
   }
 }
