@@ -841,6 +841,15 @@
     :global(img:not(.pdf-page-img)) {
       max-height: 100vh;
     }
+    // Image zoom (book-image-zoom.svelte) scales an OCR'd / text PDF page by
+    // its shell, since the transparent text layer follows the shell's width
+    // (pdf-page-shell.ts). Zooming only the image inside left the selection
+    // at 100%: at 75% it sat a line below the printed title. Scroll mode
+    // only; paginated mode caps the shell to the column height instead.
+    :global(.pdf-page-shell) {
+      width: calc(100% * var(--book-image-scale, 1));
+      max-width: none;
+    }
   }
 
   .book-content--writing-vertical-rl {

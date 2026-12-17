@@ -107,7 +107,9 @@
     padding: 0.3rem 0.45rem;
   }
 
-  :global(img.book-page-image) {
+  /* A page in a .pdf-page-shell zooms with its shell instead: see
+     book-reader-continuous.svelte. */
+  :global(img.book-page-image:not(.pdf-page-shell img)) {
     width: calc(100% * var(--book-image-scale, 1)) !important;
     max-width: none !important;
     height: auto !important;
