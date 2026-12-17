@@ -47,6 +47,13 @@
   background: rgba(0, 110, 255, 0.32);
   color: transparent;
 }
+/* A highlight wraps layer text in a <mark>, and the slot's ink (app.scss
+   mark.hl-N) made the invisible text show over the scan: a second copy of the
+   line at its own size, offset from the print. One selector more specific
+   than mark.hl-N, so it wins wherever the two land in the cascade. */
+:global(.pdf-text-layer > span mark) {
+  color: transparent;
+}
 
 /* Markdown-specific styling. The rendered book HTML is inserted dynamically,
  * so these descendants must remain global instead of receiving Svelte's

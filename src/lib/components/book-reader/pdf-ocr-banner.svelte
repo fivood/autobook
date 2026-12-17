@@ -308,6 +308,11 @@
     font-size: var(--fs-secondary);
   }
   .btn {
+    /* The stop icon is an <svg>, which Tailwind's preflight makes a block:
+       without this it sat on its own line above 「中止」. */
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
     min-height: var(--ctl-h-sm);
     border: 1px solid color-mix(in srgb, currentColor 28%, transparent);
     border-radius: var(--radius-ctl);
