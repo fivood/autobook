@@ -17,6 +17,7 @@ export default {
   'manager.selectedCount': '{n} 冊選択中',
   'manager.addToFolder': 'フォルダに追加：',
   'manager.context.open': '開く',
+  'manager.context.exportText': 'テキストをエクスポート (TXT)',
   'manager.action.archive': 'アーカイブ',
   'manager.action.unarchive': 'アーカイブ解除',
   'manager.action.delete': '削除',
@@ -294,8 +295,8 @@ export default {
   'ocrMini.jumpToBook': '対応する本にジャンプ',
   'ocrMini.finished': 'OCR 完了 · {title}',
   'ocrMini.failed': 'OCR 失敗 · {title}',
-  'ocrMini.apply': '適用',
   'ocrMini.clear': '消去',
+  'ocrMini.open': '開く',
 
   'dict.loadingFirst': '辞書を初回読み込み中…',
   'dict.loaded': '{n} 個の辞書を読み込みました',
@@ -1510,9 +1511,6 @@ export default {
   'ocrBanner.allFailed': 'OCR で文字を認識できませんでした（{n} ページすべて失敗）',
   'ocrBanner.retryHint': '認識言語やモデルを変えて再試行できます',
   'ocrBanner.unchanged': 'この本は変更されていません。次に開いたときもう一度確認します',
-  'ocrBanner.partial': 'OCR 完了（全 {total} ページ、うち {failed} ページ失敗）',
-  'ocrBanner.applyHint': '「適用」で読書画面を再読み込みして新しい内容を表示します',
-  'ocrBanner.done': 'OCR 完了（全 {total} ページ）',
   'ocrBanner.applyReload': '適用して再読み込み',
   'ocrBanner.later': '後で',
   'ocrBanner.failed': 'OCR に失敗しました',
@@ -1534,6 +1532,14 @@ export default {
   'ocrBanner.correctBusyOther': '「{title}」を補正中です — 中止するとこの本を開始できます',
   'ocrBanner.correctIntro': '形の似た誤字と余分な空白を直し、選択・検索・読み上げを改善します。ページ画像は変わりません · {endpoint}',
   'ocrBanner.correctStart': '補正を開始',
+
+  // Whole-book OCR finished (reader banner)
+  'ocrDone.title': 'OCR 完了、テキスト版に切り替えました',
+  'ocrDone.partial': 'OCR 完了、テキスト版に切り替えました（{failed} ページは文字を認識できませんでした）',
+  'ocrDone.meta': '全 {total} ページ · テキストの選択・検索・読み上げができ、1 冊まるごと TXT にエクスポートもできます',
+  'ocrDone.exportTxt': 'TXT をエクスポート',
+  'ocrDone.dismiss': '閉じる',
+  'ocrDone.nothingToExport': 'エクスポートできるテキストが見つかりません',
 
   // Errors raised while loading or saving a book
   'common.loading': '読み込み中…',
@@ -1567,6 +1573,8 @@ export default {
   'manager.backupImportError': 'インポート中にエラーが発生しました',
   'manager.statsDeleteFailed': '{n} 冊の統計データを削除できませんでした',
   'manager.exportFailed': 'エクスポートに失敗しました',
+  'manager.exportTextEmpty': 'この本にはエクスポートできるテキスト層がありません。スキャン PDF は先に開いて OCR を実行してください。',
+  'manager.exportTextFailed': 'この本を読み込めませんでした：{detail}',
   'manager.exportError': 'エクスポート中にエラーが発生しました',
   'manager.dropToImport': 'ドロップしてインポート',
   'manager.emptyFolder': 'このフォルダは空です。本をドラッグするか、選択して上のフォルダチップを押してください',

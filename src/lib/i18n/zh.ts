@@ -18,6 +18,7 @@ export default {
   'manager.selectedCount': '已选 {n} 本',
   'manager.addToFolder': '加入分类：',
   'manager.context.open': '打开',
+  'manager.context.exportText': '导出文字 (TXT)',
   'manager.action.archive': '归档',
   'manager.action.unarchive': '取消归档',
   'manager.action.delete': '删除',
@@ -421,8 +422,8 @@ export default {
   'ocrMini.jumpToBook': '点击跳到对应书',
   'ocrMini.finished': 'OCR 完成 · {title}',
   'ocrMini.failed': 'OCR 失败 · {title}',
-  'ocrMini.apply': '应用',
   'ocrMini.clear': '清除',
+  'ocrMini.open': '打开',
 
   // Dictionary popup
   'dict.loadingFirst': '首次载入词典中…',
@@ -1545,9 +1546,6 @@ export default {
   'ocrBanner.allFailed': 'OCR 没有识别出任何内容（{n} 页全部失败）',
   'ocrBanner.retryHint': '换一个识别语言或模型后可以再试一次',
   'ocrBanner.unchanged': '这本书没有被改动，下次打开还会再问',
-  'ocrBanner.partial': 'OCR 完成（共 {total} 页，其中 {failed} 页失败）',
-  'ocrBanner.applyHint': '点「应用」刷新阅读器加载新内容',
-  'ocrBanner.done': 'OCR 完成（共 {total} 页）',
   'ocrBanner.applyReload': '应用并刷新',
   'ocrBanner.later': '稍后再说',
   'ocrBanner.failed': 'OCR 失败',
@@ -1569,6 +1567,14 @@ export default {
   'ocrBanner.correctBusyOther': '「{title}」正在纠错 — 中止后才能开始这本',
   'ocrBanner.correctIntro': '修正形近字与多余空格，改善选择 / 搜索 / 朗读；页面图像不变 · {endpoint}',
   'ocrBanner.correctStart': '开始纠错',
+
+  // Whole-book OCR finished (reader banner)
+  'ocrDone.title': 'OCR 完成，已切换到文字版',
+  'ocrDone.partial': 'OCR 完成，已切换到文字版（{failed} 页没有识别出文字）',
+  'ocrDone.meta': '共 {total} 页 · 文字可以选中、搜索、朗读，也可以整本导出为 TXT',
+  'ocrDone.exportTxt': '导出 TXT',
+  'ocrDone.dismiss': '关闭提示',
+  'ocrDone.nothingToExport': '没有找到可导出的文字',
 
   // Errors raised while loading or saving a book
   'common.loading': '加载中…',
@@ -1602,6 +1608,8 @@ export default {
   'manager.backupImportError': '导入期间发生错误',
   'manager.statsDeleteFailed': '无法删除 {n} 本书的统计数据',
   'manager.exportFailed': '导出失败',
+  'manager.exportTextEmpty': '这本书没有文字层可导出。扫描版 PDF 请先打开它运行 OCR。',
+  'manager.exportTextFailed': '读取这本书失败：{detail}',
   'manager.exportError': '导出期间发生错误',
   'manager.dropToImport': '松开以导入书籍',
   'manager.emptyFolder': '这个分类还是空的；拖书过来或框选后点上面的胶囊加入',

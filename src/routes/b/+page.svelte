@@ -153,6 +153,7 @@
   import { goBack } from '$lib/functions/back-nav';
   import BookTextEditorDialog from '$lib/components/book-reader/book-text-editor-dialog.svelte';
   import PdfOcrBanner from '$lib/components/book-reader/pdf-ocr-banner.svelte';
+  import OcrDoneBanner from '$lib/components/book-reader/ocr-done-banner.svelte';
   import PdfPageContextMenu from '$lib/components/book-reader/pdf-page-context-menu.svelte';
   import KeyboardShortcutsHelp from '$lib/components/book-reader/keyboard-shortcuts-help.svelte';
   import BookImageZoom from '$lib/components/book-reader/book-image-zoom.svelte';
@@ -3023,10 +3024,10 @@ ${$t('reader.ttsFailed.hint')}`
      the stack top to bottom and the reader would reserve the whole screen. -->
 <div class="reader-banners writing-horizontal-tb" bind:borderBoxSize={bannerStackSize}>
   {#if $rawBookData$ && isScannedPdf($rawBookData$)}
-    <PdfOcrBanner
-      book={$rawBookData$}
-      on:updated={() => window.location.reload()}
-    />
+    <PdfOcrBanner book={$rawBookData$} />
+  {/if}
+  {#if $rawBookData$}
+    <OcrDoneBanner book={$rawBookData$} {exploredCharCount} />
   {/if}
   {#if $rawBookData$ && isComicBook($rawBookData$) && !comicHasTranslation}
     <ComicTranslateBanner

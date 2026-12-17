@@ -74,6 +74,33 @@ export function extractOcrLines(html: string): OcrTextLine[] {
   return lines;
 }
 
+/**
+ * The whole text layer as plain text, for TXT export: a line per printed line,
+ * a blank line between pages. Spans on one baseline join up: a text-mode PDF
+ * emits one per text run, and Paddle sometimes splits a widely spaced title.
+ */
+export function ocrPlainText(html: string): string {
+  const pages: string[] = [];
+  TEXT_LAYER_RE.lastIndex = 0;
+  let layerMatch: RegExpExecArray | null;
+  while ((layerMatch = TEXT_LAYER_RE.exec(html)) !== null) {
+    const lines: { text: string; top: number; size: number }[] = [];
+    SPAN_RE.lastIndex = 0;
+    let spanMatch: RegExpExecArray | null;
+    while ((spanMatch = SPAN_RE.exec(layerMatch[1] ?? '')) !== null) {
+      const text = decodeEntities(spanMatch[2] ?? '');
+      if (!text.trim()) continue;
+      const top = readPx(spanMatch[1], 'top');
+      const size = readPx(spanMatch[1], 'font-size');
+      const last = lines[lines.length - 1];
+      if (last && Math.abs(top - last.top) < Math.max(size, last.size) / 2) last.text += text;
+      else lines.push({ text, top, size });
+    }
+    if (lines.length) pages.push(lines.map((l) => l.text.trim()).join('\n'));
+  }
+  return pages.join('\n\n');
+}
+
 function readPx(style: string, prop: string): number {
   const match = new RegExp(`${prop}\\s*:\\s*([\\d.]+)px`).exec(style);
   return match ? Number(match[1]) : 0;

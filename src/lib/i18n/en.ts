@@ -12,6 +12,7 @@ export default {
   'manager.selectedCount': '{n} selected',
   'manager.addToFolder': 'Add to folder:',
   'manager.context.open': 'Open',
+  'manager.context.exportText': 'Export text (TXT)',
   'manager.action.archive': 'Archive',
   'manager.action.unarchive': 'Unarchive',
   'manager.action.delete': 'Delete',
@@ -290,8 +291,8 @@ export default {
   'ocrMini.jumpToBook': 'Jump to the corresponding book',
   'ocrMini.finished': 'OCR done · {title}',
   'ocrMini.failed': 'OCR failed · {title}',
-  'ocrMini.apply': 'Apply',
   'ocrMini.clear': 'Clear',
+  'ocrMini.open': 'Open',
 
   'dict.loadingFirst': 'Loading dictionaries for the first time…',
   'dict.loaded': 'Loaded {n} dictionaries',
@@ -1508,9 +1509,6 @@ export default {
   'ocrBanner.allFailed': 'OCR found no text (all {n} pages failed)',
   'ocrBanner.retryHint': 'Try again with another language or model',
   'ocrBanner.unchanged': 'The book is unchanged; you will be asked again next time',
-  'ocrBanner.partial': 'OCR done ({total} pages, {failed} failed)',
-  'ocrBanner.applyHint': 'Apply to reload the reader with the new text',
-  'ocrBanner.done': 'OCR done ({total} pages)',
   'ocrBanner.applyReload': 'Apply and reload',
   'ocrBanner.later': 'Later',
   'ocrBanner.failed': 'OCR failed',
@@ -1532,6 +1530,14 @@ export default {
   'ocrBanner.correctBusyOther': '“{title}” is being corrected — stop it to start this one',
   'ocrBanner.correctIntro': 'Fixes look-alike characters and stray spaces for better selection, search and read-aloud; page images stay the same · {endpoint}',
   'ocrBanner.correctStart': 'Start correcting',
+
+  // Whole-book OCR finished (reader banner)
+  'ocrDone.title': 'OCR done, now showing the text version',
+  'ocrDone.partial': 'OCR done, now showing the text version ({failed} pages had no text recognised)',
+  'ocrDone.meta': '{total} pages · the text can be selected, searched and read aloud, or exported as one TXT',
+  'ocrDone.exportTxt': 'Export TXT',
+  'ocrDone.dismiss': 'Dismiss',
+  'ocrDone.nothingToExport': 'No text found to export',
 
   // Errors raised while loading or saving a book
   'common.loading': 'Loading…',
@@ -1565,6 +1571,8 @@ export default {
   'manager.backupImportError': 'Something went wrong while importing',
   'manager.statsDeleteFailed': 'Couldn’t delete statistics for {n} book(s)',
   'manager.exportFailed': 'Export failed',
+  'manager.exportTextEmpty': 'This book has no text layer to export. For a scanned PDF, open it and run OCR first.',
+  'manager.exportTextFailed': 'Could not read this book: {detail}',
   'manager.exportError': 'Something went wrong while exporting',
   'manager.dropToImport': 'Drop to import',
   'manager.emptyFolder': 'This folder is empty. Drag books here, or select some and tap the folder chip above.',

@@ -29,6 +29,9 @@ import { InternalStorageSources, StorageKey } from '$lib/data/storage/storage-ty
 import { getStorageHandler } from '$lib/data/storage/storage-handler-factory';
 import { mergeOcrResult, runOcr, type OcrProgress } from './pdf-ocr-runner';
 import { disposeOcrWorker, type OcrLanguage, type OcrModelProfile } from './pdf-ocr';
+import { readerLayout } from '$lib/functions/rebase-sections';
+import { movePos, type SectionLayout } from '$lib/functions/move-pos';
+import { isTauri } from '$lib/data/env';
 export type { OcrLanguage, OcrModelProfile };
 
 /**
@@ -90,6 +93,74 @@ function markBookOcrComplete(bookId: number) {
     ids.add(bookId);
     pdfOcrSkippedBookIds$.next(Array.from(ids).join(','));
   }
+}
+
+/**
+ * Carry the saved reading position across the basis change (see movePos).
+ * Without this a book reopened after OCR went back to page 1 or so: its
+ * bookmark said "page image 37", which now reads as character 37.
+ */
+async function rebaseBookmark(bookId: number, from: SectionLayout, to: SectionLayout) {
+  const bm = await database.getBookmark(bookId);
+  if (bm?.exploredCharCount == null) return;
+  // A scroll offset is only trusted when it still lands on exploredCharCount;
+  // dropped so restore goes by the moved character count alone.
+  const { scrollX: _x, scrollY: _y, ...rest } = bm;
+  const explored = movePos(bm.exploredCharCount, from, to);
+  await database.putBookmark({
+    ...rest,
+    exploredCharCount: explored,
+    progress: to.total ? explored / to.total : 0,
+    ...(bm.manualExploredCharCount != null && {
+      manualExploredCharCount: movePos(bm.manualExploredCharCount, from, to)
+    }),
+    lastBookmarkModified: Date.now()
+  });
+}
+
+/** A finished whole-book OCR the user has not looked at yet. */
+export interface OcrDoneNotice {
+  bookId: number;
+  bookTitle: string;
+  totalPages: number;
+  failedPages: number;
+  /** Section layouts before and after, to keep an open reader on its page. */
+  from?: SectionLayout;
+  to?: SectionLayout;
+  /** The open reader already reloaded onto the text: never do it twice. */
+  switched?: boolean;
+}
+
+const DONE_KEY = 'autobook-ocr-done';
+
+function readDoneNotice(): OcrDoneNotice | null {
+  try {
+    return JSON.parse(sessionStorage.getItem(DONE_KEY) || 'null');
+  } catch {
+    // A garbled entry only loses the notice; the book itself is already saved.
+    return null;
+  }
+}
+
+/**
+ * Stays until the user dismisses it or leaves the book it is about. Kept in
+ * sessionStorage because the open reader reloads to pick up the text, and
+ * the notice has to be there when it comes back.
+ */
+export const ocrDoneNotice$ = writable<OcrDoneNotice | null>(
+  typeof sessionStorage === 'undefined' ? null : readDoneNotice()
+);
+ocrDoneNotice$.subscribe((v) => {
+  if (typeof sessionStorage === 'undefined') return;
+  if (v) sessionStorage.setItem(DONE_KEY, JSON.stringify(v));
+  else sessionStorage.removeItem(DONE_KEY);
+});
+
+/** Flash the taskbar button: the run takes minutes and the user has usually switched away. */
+async function askForAttention() {
+  if (!isTauri() || document.hasFocus()) return;
+  const { getCurrentWindow, UserAttentionType } = await import('@tauri-apps/api/window');
+  await getCurrentWindow().requestUserAttention(UserAttentionType.Informational);
 }
 
 export type OcrJobStatus = 'running' | 'finished' | 'errored';
@@ -188,13 +259,28 @@ export function startOcrJob(
       if (failedPages < totalPages) {
         markBookOcrComplete(book.id);
       }
-      // Fire-and-forget the external-storage push so the "finished" state
-      // can flip immediately and the user can hit "应用并刷新" without
-      // waiting on disk I/O.
-      pushOcrResultToExternalStorage(merged).catch(() => {});
-      _store.update((s) =>
-        s ? { ...s, status: 'finished', failedPages, totalPages, firstFailure } : s
-      );
+      const from = readerLayout(book.elementHtml, book.sections);
+      const to = readerLayout(merged.elementHtml, merged.sections);
+      if (from && to) {
+        await rebaseBookmark(book.id, from, to).catch((err) =>
+          console.warn('[ocr] could not move the bookmark onto the text', err)
+        );
+      }
+      // Awaited: an open reader reloads the moment the notice lands, and for
+      // a folder-library book that reload reads this very zip.
+      await pushOcrResultToExternalStorage(merged);
+      ocrDoneNotice$.set({
+        bookId: book.id,
+        bookTitle: book.title,
+        totalPages,
+        failedPages,
+        from,
+        to
+      });
+      _store.set(null);
+      askForAttention().catch(() => {
+        // Only the taskbar flash is lost; the notice is already up.
+      });
     } catch (err: any) {
       const msg = err?.name === 'AbortError' ? '已中止' : err?.message || String(err);
       _store.update((s) => (s ? { ...s, status: 'errored', error: msg } : s));

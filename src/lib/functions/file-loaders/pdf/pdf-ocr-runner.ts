@@ -39,6 +39,7 @@ import {
   type OcrLineItem,
   type OcrModelProfile
 } from './pdf-ocr';
+import { ocrPlainText } from './ocr-correct';
 
 export interface OcrProgress {
   page: number;
@@ -444,6 +445,20 @@ export function mergeOcrResult<T extends Record<string, any>>(current: T, produc
     sections: produced.sections,
     lastBookModified: produced.lastBookModified
   };
+}
+
+/** Download the book's text layer as a TXT. False when it has none. */
+export function exportOcrText(book: Pick<BooksDbBookData, 'title' | 'elementHtml'>): boolean {
+  const text = ocrPlainText(book.elementHtml || '');
+  if (!text) return false;
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${book.title.replace(/\.pdf$/i, '')}.txt`;
+  a.click();
+  // The download reads the blob after click() returns: revoked at once, it got nothing.
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  return true;
 }
 
 export async function runOcr(

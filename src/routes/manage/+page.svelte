@@ -71,6 +71,7 @@
   } from '$lib/data/store';
   import { t, tImmediate } from '$lib/i18n';
   import { cardBookFormat } from '$lib/functions/book-format';
+  import { exportOcrText } from '$lib/functions/file-loaders/pdf/pdf-ocr-runner';
   import { categoryOfPath, planVaultSync, readVaultFiles } from '$lib/functions/vault-sync';
   import { vaultSyncLastError$ } from '$lib/data/store';
   import { formatTextSource, getEditableTextFormat } from '$lib/functions/file-loaders/text-source';
@@ -626,6 +627,29 @@
     selectMode = true;
     selectedBookIds = new Set([id]);
     selectionAnchorId = id;
+  }
+
+  /** 导出文字: a PDF's text layer as TXT — for a scan, what OCR recognised. */
+  async function exportBookText([id]: BookCardId[]) {
+    const card = $bookCards$.find((c) => c.id === id);
+    if (!card) return;
+    let message = tImmediate('manager.exportTextEmpty');
+    try {
+      // isForBrowser: a folder-library book has to come back parsed, not as the zip.
+      const handler = getStorageHandler(window, $storageSource$, '', true);
+      handler.startContext({
+        id: $storageSource$ === StorageKey.BROWSER ? card.id : 0,
+        title: card.title,
+        imagePath: card.imagePath
+      });
+      const book = await handler.getBook();
+      if (book && !(book instanceof File) && exportOcrText(book)) return;
+    } catch (error: any) {
+      message = tImmediate('manager.exportTextFailed', { detail: error?.message || String(error) });
+    }
+    dialogManager.dialogs$.next([
+      { component: MessageDialog, props: { title: tImmediate('manager.context.exportText'), message } }
+    ]);
   }
 
   function statisticsFor(ids: BookCardId[]) {
@@ -1784,6 +1808,15 @@
         on:click={() => runFromContextMenu(onReplicateData)}
         on:keyup={activateOnKeyup}
       >{$t('manager.exportMenu')}</div>
+      {#if contextMenu.ids.length === 1 && $bookCards$.some((c) => c.id === contextMenu?.ids[0] && cardBookFormat(c) === 'pdf')}
+        <div
+          tabindex="0"
+          role="button"
+          class="menu-item"
+          on:click={() => runFromContextMenu(exportBookText)}
+          on:keyup={activateOnKeyup}
+        >{$t('manager.context.exportText')}</div>
+      {/if}
       <!-- Not storage-gated either; see the selection bar above. -->
       <div
         tabindex="0"

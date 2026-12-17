@@ -88,11 +88,6 @@
     startOcrJob(book, ocrLang as OcrLanguage, activeProfile as OcrModelProfile);
   }
 
-  function applyAndReload() {
-    clearOcrJob();
-    window.location.reload();
-  }
-
   function dismissResult() {
     clearOcrJob();
   }
@@ -168,29 +163,21 @@
       </div>
       <button class="btn danger" on:click={abortOcrJob}><Fa icon={faStop} size="xs" /> {$t('ocrBanner.abort')}</button>
     {:else if jobForThisBook?.status === 'finished'}
+      <!-- Only a run where every page failed ends here: one that produced text
+           hands over to OcrDoneBanner, which reloads this reader onto it.
+           Saying 「OCR 完成」 here is how a textless book used to look
+           identical to a good one. -->
       <Fa icon={faFileLines} class="ico" />
       <div class="text">
-        {#if jobForThisBook.failedPages && jobForThisBook.failedPages >= (jobForThisBook.totalPages ?? jobForThisBook.progress.total)}
-          <!-- Every page failed. Saying 「OCR 完成」 here is how a textless book
-               used to look identical to a good one. -->
-          <div class="title">
-            {$t('ocrBanner.allFailed', { n: jobForThisBook.totalPages ?? jobForThisBook.progress.total })}
-          </div>
-          <div class="meta">
-            {jobForThisBook.firstFailure || $t('ocrBanner.retryHint')} ·
-            {$t('ocrBanner.unchanged')}
-          </div>
-        {:else if jobForThisBook.failedPages}
-          <div class="title">
-            {$t('ocrBanner.partial', { total: jobForThisBook.progress.total, failed: jobForThisBook.failedPages })}
-          </div>
-          <div class="meta">{jobForThisBook.firstFailure || $t('ocrBanner.applyHint')}</div>
-        {:else}
-          <div class="title">{$t('ocrBanner.done', { total: jobForThisBook.progress.total })}</div>
-          <div class="meta">{$t('ocrBanner.applyHint')}</div>
-        {/if}
+        <div class="title">
+          {$t('ocrBanner.allFailed', { n: jobForThisBook.totalPages ?? jobForThisBook.progress.total })}
+        </div>
+        <div class="meta">
+          {jobForThisBook.firstFailure || $t('ocrBanner.retryHint')} ·
+          {$t('ocrBanner.unchanged')}
+        </div>
       </div>
-      <button class="btn primary" on:click={applyAndReload}>{$t('ocrBanner.applyReload')}</button>
+      <button class="btn primary" on:click={start}>{$t('ocrBanner.retry')}</button>
       <button class="btn ghost" on:click={dismissResult} title={$t('ocrBanner.later')}><Fa icon={faTimes} /></button>
     {:else if jobForThisBook?.status === 'errored'}
       <Fa icon={faFileLines} class="ico" />

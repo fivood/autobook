@@ -2,6 +2,7 @@ import type { Section } from '$lib/data/database/books-db/versions/books-db';
 import { getParagraphNodes } from '$lib/components/book-reader/get-paragraph-nodes';
 import { textNodesUnder } from '$lib/components/book-reader/book-highlight/highlight-renderer';
 import { getCharacterCount } from '$lib/functions/get-character-count';
+import type { SectionLayout } from '$lib/functions/move-pos';
 
 export type ReaderSection = Section & {
   /** Offset in the highlight basis (raw text, see `rangeToOffsets`). */
@@ -60,6 +61,21 @@ export function rebaseSections(sections: Section[] | undefined, root: Element): 
           textStart: text.starts[i]
         }
   );
+}
+
+/**
+ * `rebaseSections` for a whole book given as HTML. Undefined when the parse
+ * lost a section: the starts would then still be on the loader's basis.
+ */
+export function readerLayout(html: string, sections: Section[] | undefined): SectionLayout | undefined {
+  const root = new DOMParser().parseFromString(html, 'text/html').body;
+  const main = rebaseSections(sections, root).filter((s) => !s.parentChapter);
+  const last = main[main.length - 1];
+  if (!last || main.some((s) => s.textStart === undefined)) return undefined;
+  return {
+    starts: main.map((s) => s.startCharacter ?? 0),
+    total: (last.startCharacter ?? 0) + (last.characters ?? 0)
+  };
 }
 
 /**
