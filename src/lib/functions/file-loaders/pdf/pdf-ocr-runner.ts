@@ -62,10 +62,15 @@ export function isScannedPdf(book: Pick<BooksDbBookData, 'elementHtml' | 'sectio
   if (/class="cbz-section/.test(html)) return false;
 
   // Already OCR'd: 1.13+ runs wrap each page in a `pdf-page-shell` with a
-  // transparent `pdf-text-layer`; legacy runs left a `<p class="pdf-ocr-text">`
-  // marker before each img. Either marker means OCR was attempted — don't
-  // re-prompt even if recognition was sparse.
-  if (/<p\s+class="pdf-ocr-text"|class="pdf-text-layer"/.test(html)) return false;
+  // transparent `pdf-text-layer` (a run with no layer at all stamps the
+  // `pdf-ocr-text` sentinel); legacy runs left a `<p class="pdf-ocr-text">`
+  // before each img. Don't re-prompt even if recognition was sparse. But one
+  // layer is not a run: a page re-OCR'd from the context menu leaves one too,
+  // and counting that hid this banner — the only way to OCR the rest of the
+  // book — for good. A whole-book run puts a layer on every page it read.
+  if (/<p\s+class="pdf-ocr-text"/.test(html)) return false;
+  const layers = (html.match(/class="pdf-text-layer"/g) || []).length;
+  if (layers * 2 >= imgCount) return false;
 
   // Mixed-mode PDFs: PDF.js extracted text for most pages, only a handful
   // of pages fell back to image rendering (typical for books with scanned
@@ -77,7 +82,8 @@ export function isScannedPdf(book: Pick<BooksDbBookData, 'elementHtml' | 'sectio
   const sectionCount = book.sections?.length || imgCount;
   if (imgCount / sectionCount < 0.6) return false;
 
-  const realText = stripStructuralText(html);
+  // Text from those few re-OCR'd pages isn't the PDF's own text.
+  const realText = stripStructuralText(html.replace(/<div class="pdf-text-layer"[^>]*>[\s\S]*?<\/div>/g, ''));
   return realText.length / imgCount < 50;
 }
 

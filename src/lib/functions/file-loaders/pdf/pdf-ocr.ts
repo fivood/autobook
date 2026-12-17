@@ -74,6 +74,26 @@ let ocrInstancePromise: Promise<unknown> | undefined;
 let ocrInstanceLang: OcrLanguage | '' = '';
 let ocrInstanceProfile: OcrModelProfile | '' = '';
 
+// There is one engine, and whole-book OCR, single-page re-OCR and comic OCR in
+// 翻译 all drive it. Run side by side, a caller that wanted another language
+// (or the book job's end-of-run dispose) tore the engine down under the
+// other's predict: comic OCR started during a book's run died at once with
+// "PaddleOCR worker instance has been disposed", and the book lost the page it
+// was on. Everything that touches the engine queues here instead, so a swap
+// only ever happens between two predicts.
+let engineQueue: Promise<unknown> = Promise.resolve();
+let engineQueued = 0;
+function onEngine<T>(task: () => Promise<T>): Promise<T> {
+  engineQueued += 1;
+  const run = engineQueue.then(task).finally(() => {
+    engineQueued -= 1;
+  });
+  engineQueue = run.catch(() => {
+    // The caller gets this failure from `run`; the queue just moves on.
+  });
+  return run;
+}
+
 interface PaddleOcrLike {
   predict(input: unknown): Promise<
     Array<{
@@ -96,7 +116,11 @@ async function getOcrInstance(lang: OcrLanguage, profile: OcrModelProfile): Prom
     // det/rec model pairs are language-specific.
     const prev = ocrInstancePromise as Promise<PaddleOcrLike>;
     ocrInstancePromise = undefined;
-    prev.then((p) => p.dispose?.()).catch(() => {});
+    // Awaited so the old worker's models are gone before the new one loads
+    // its own; two at once is a ~2 GB spike.
+    await prev.then((p) => p.dispose?.()).catch(() => {
+      // A failed or already-dead instance has nothing left to release.
+    });
   }
   ocrInstanceLang = lang;
   ocrInstanceProfile = profile;
@@ -172,7 +196,17 @@ async function getOcrInstance(lang: OcrLanguage, profile: OcrModelProfile): Prom
     }
     return created as unknown as PaddleOcrLike;
   })();
-  return ocrInstancePromise as Promise<PaddleOcrLike>;
+  const creating = ocrInstancePromise;
+  // A failed start (a model download that broke off) must not be kept: it
+  // was, and every later page and comic OCR failed at once with the same
+  // "Failed to fetch", network back or not, until the app restarted.
+  creating.catch(() => {
+    if (ocrInstancePromise !== creating) return;
+    ocrInstancePromise = undefined;
+    ocrInstanceLang = '';
+    ocrInstanceProfile = '';
+  });
+  return creating as Promise<PaddleOcrLike>;
 }
 
 /**
@@ -180,11 +214,15 @@ async function getOcrInstance(lang: OcrLanguage, profile: OcrModelProfile): Prom
  * image's intrinsic dimensions — Paddle measures the image itself, so
  * the caller doesn't need a separate Image() probe.
  */
-export async function ocrImageBlob(
+export function ocrImageBlob(
   blob: Blob,
   lang: OcrLanguage,
   profile: OcrModelProfile
 ): Promise<OcrPageResult> {
+  return onEngine(() => predictBlob(blob, lang, profile));
+}
+
+async function predictBlob(blob: Blob, lang: OcrLanguage, profile: OcrModelProfile): Promise<OcrPageResult> {
   const ocr = await getOcrInstance(lang, profile);
   const results = await ocr.predict(blob);
   const r = Array.isArray(results) ? results[0] : results;
@@ -213,7 +251,10 @@ export async function ocrImageBlob(
  * Fire-and-forget — callers never await it.
  */
 export function prewarmOcr(lang: OcrLanguage, profile: OcrModelProfile): void {
-  getOcrInstance(lang, profile)
+  // Engine already busy (a book being OCR'd): a warm-up there would swap its
+  // language out between two of its pages for nothing.
+  if (engineQueued) return;
+  onEngine(() => getOcrInstance(lang, profile))
     .then(() => {
       // Instance cached module-level; nothing to surface.
     })
@@ -222,7 +263,11 @@ export function prewarmOcr(lang: OcrLanguage, profile: OcrModelProfile): void {
     });
 }
 
-export async function disposeOcrWorker() {
+export function disposeOcrWorker(): Promise<void> {
+  return onEngine(disposeNow);
+}
+
+async function disposeNow() {
   if (!ocrInstancePromise) return;
   try {
     const instance = await ocrInstancePromise;

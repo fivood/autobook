@@ -15,7 +15,7 @@
  * aborted first.
  */
 
-import { writable, type Readable } from 'svelte/store';
+import { get, writable, type Readable } from 'svelte/store';
 import {
   cacheStorageData$,
   database,
@@ -250,7 +250,15 @@ export function startOcrJob(
       // meanwhile. Only the fields this run actually produced are taken from
       // it; everything else comes from the current row.
       const fresh = await db.get('data', book.id);
-      const merged = mergeOcrResult(fresh ?? book, updated);
+      // Deleted while the run went on: saving would bring the whole book back,
+      // page images and all from the snapshot, and onto disk for a folder
+      // library. abortOcrJobForTitles stops a run at delete time; this covers
+      // a delete that lands during the last page.
+      if (!fresh) {
+        _store.set(null);
+        return;
+      }
+      const merged = mergeOcrResult(fresh, updated);
       await db.put('data', merged);
       // Only retire the "scanned PDF" banner when something actually came out.
       // A run where every page failed used to land here all the same, and the
@@ -282,8 +290,10 @@ export function startOcrJob(
         // Only the taskbar flash is lost; the notice is already up.
       });
     } catch (err: any) {
-      const msg = err?.name === 'AbortError' ? '已中止' : err?.message || String(err);
-      _store.update((s) => (s ? { ...s, status: 'errored', error: msg } : s));
+      // 中止 is the user's call, not a failure: back to the plain banner and
+      // its 开始, instead of 「OCR 失败 · 已中止」 with a 重试.
+      if (err?.name === 'AbortError') _store.set(null);
+      else _store.update((s) => (s ? { ...s, status: 'errored', error: err?.message || String(err) } : s));
     } finally {
       abortCtrl = undefined;
       // Whole-book OCR is the heavyweight path: PaddleOCR keeps the det/rec
@@ -300,6 +310,12 @@ export function startOcrJob(
 
 export function abortOcrJob() {
   abortCtrl?.abort();
+}
+
+/** For the library's delete: no point OCR'ing a book that's gone. */
+export function abortOcrJobForTitles(titles: string[]) {
+  const job = get(_store);
+  if (job?.status === 'running' && titles.includes(job.bookTitle)) abortCtrl?.abort();
 }
 
 /** Clear the visible job state — used after the user has reloaded the

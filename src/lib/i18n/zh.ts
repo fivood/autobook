@@ -416,6 +416,7 @@ export default {
   'pdfCtx.reOcrProgress': '重新识别第 {n} 页…',
   'pdfCtx.reOcrDone': '第 {n} 页识别完成（{chars} 字），即将刷新…',
   'pdfCtx.reOcrEmpty': '第 {n} 页未检测到文字（图片 / 空白页），即将刷新…',
+  'pdfCtx.reOcrDoneLater': '第 {n} 页识别完成。后台还有 OCR 在跑，刷新会打断它：重新打开这本书后显示',
   'pdfCtx.reOcrFailed': '第 {n} 页识别失败：{err}',
 
   // OCR mini status pill (shown outside the reader while a job runs)

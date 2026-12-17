@@ -286,6 +286,7 @@ export default {
   'pdfCtx.reOcrProgress': 'Re-OCRing page {n}…',
   'pdfCtx.reOcrDone': 'Page {n} done ({chars} chars), refreshing…',
   'pdfCtx.reOcrEmpty': 'Page {n}: no text detected (image / blank page), refreshing…',
+  'pdfCtx.reOcrDoneLater': 'Page {n} done. Another OCR is running in the background and a refresh would stop it: reopen this book to see the page',
   'pdfCtx.reOcrFailed': 'Page {n} OCR failed: {err}',
 
   'ocrMini.jumpToBook': 'Jump to the corresponding book',

@@ -5,6 +5,8 @@
   import { faLanguage, faRotateRight } from '@fortawesome/free-solid-svg-icons';
   import { database, ocrModelProfile$, pdfOcrLang$ } from '$lib/data/store';
   import { runOcrOnPage } from '$lib/functions/file-loaders/pdf/pdf-ocr-runner';
+  import { isOcrJobRunning } from '$lib/functions/file-loaders/pdf/ocr-job-manager';
+  import { isOcrCorrectJobRunning } from '$lib/functions/file-loaders/pdf/ocr-correct-job';
   import type { BooksDbBookData } from '$lib/data/database/books-db/versions/books-db';
   import type { OcrLanguage } from '$lib/functions/file-loaders/pdf/pdf-ocr';
   import {
@@ -61,14 +63,27 @@
     busy = true;
     message = tImmediate('pdfCtx.reOcrProgress', { n: targetPage });
     try {
-      const { updated, recognized } = await runOcrOnPage(book, targetPage, lang, activeProfile);
       const db = await database.db;
+      // The row, not the `book` this reader opened with: when the reload below
+      // is skipped, that copy is missing every page re-OCR'd since.
+      const current = (await db.get('data', book.id)) ?? book;
+      const { updated, recognized } = await runOcrOnPage(current, targetPage, lang, activeProfile);
       // Persist the language this page was re-OCR'd with onto the book so the
       // banner and next re-OCR agree, even if the global default differs.
       if (book.ocrLang !== lang) {
         updated.ocrLang = lang;
       }
       await db.put('data', updated);
+      if (isOcrJobRunning() || isOcrCorrectJobRunning()) {
+        // A reload ends every job running in this window: it killed a
+        // whole-book OCR of another book 18 pages in, without a word. The
+        // reader's cache is keyed on lastBookModified, so reopening the book
+        // shows the new page.
+        message = tImmediate('pdfCtx.reOcrDoneLater', { n: targetPage });
+        busy = false;
+        setTimeout(() => (message = ''), 6000);
+        return;
+      }
       message = recognized
         ? tImmediate('pdfCtx.reOcrDone', { n: targetPage, chars: recognized.length })
         : tImmediate('pdfCtx.reOcrEmpty', { n: targetPage });

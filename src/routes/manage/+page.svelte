@@ -72,6 +72,7 @@
   import { t, tImmediate } from '$lib/i18n';
   import { cardBookFormat } from '$lib/functions/book-format';
   import { exportOcrText } from '$lib/functions/file-loaders/pdf/pdf-ocr-runner';
+  import { abortOcrJobForTitles } from '$lib/functions/file-loaders/pdf/ocr-job-manager';
   import { categoryOfPath, planVaultSync, readVaultFiles } from '$lib/functions/vault-sync';
   import { vaultSyncLastError$ } from '$lib/data/store';
   import { formatTextSource, getEditableTextFormat } from '$lib/functions/file-loaders/text-source';
@@ -1339,6 +1340,7 @@
       }
       return toDelete;
     }, [] as string[]);
+    abortOcrJobForTitles(titlesToDelete);
     const { error, deleted } = await handler.deleteBookData(titlesToDelete, cancelSignal);
 
     resetProgress();

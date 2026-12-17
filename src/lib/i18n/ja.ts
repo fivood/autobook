@@ -290,6 +290,7 @@ export default {
   'pdfCtx.reOcrProgress': '{n} ページを再認識中…',
   'pdfCtx.reOcrDone': '{n} ページの認識完了（{chars} 字）、間もなく更新…',
   'pdfCtx.reOcrEmpty': '{n} ページ：文字を検出できませんでした（画像／空白ページ）、間もなく更新…',
+  'pdfCtx.reOcrDoneLater': '{n} ページの認識完了。バックグラウンドで OCR が実行中のため更新しません。本を開き直すと反映されます',
   'pdfCtx.reOcrFailed': '{n} ページの認識失敗：{err}',
 
   'ocrMini.jumpToBook': '対応する本にジャンプ',
