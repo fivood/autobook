@@ -2311,6 +2311,65 @@ async function markdownTitleSharesItsPage() {
   }
 }
 
+/**
+ * Regression, twice: importing a scanned PDF threw away real pages. A page
+ * render is checked for ink before it's kept (a failed decode comes out
+ * white), and both cheap checks missed sparse pages: 7 fixed spots lost 72
+ * of a Perec novella's 128, then a 24×32 thumbnail lost a chapter's last page
+ * in 杀人不难 — a few lines of text at the top, gone without a word. Page 2
+ * here is that page: three thin lines, no text layer, no embedded image to
+ * fall back on.
+ */
+async function sparseScanPageIsKept() {
+  const title = `${TEST_TITLE}-pdf`;
+  await goto('/manage', MANAGE_READY);
+  await session.evaluate(`(() => {
+    const NL = String.fromCharCode(10);
+    const stream = (c) => '<< /Length ' + c.length + ' >>' + NL + 'stream' + NL + c + NL + 'endstream';
+    const page = (contents) => '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents ' + contents + ' 0 R >>';
+    const objs = [
+      '<< /Type /Catalog /Pages 2 0 R >>',
+      '<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>',
+      page(4), stream('0 g 72 72 468 648 re f'),
+      page(6), stream('0 g 72 700 200 1.2 re f 72 684 260 1.2 re f 72 668 150 1.2 re f')
+    ];
+    let pdf = '%PDF-1.4' + NL;
+    const at = objs.map((o, i) => { const off = pdf.length; pdf += (i + 1) + ' 0 obj' + NL + o + NL + 'endobj' + NL; return off; });
+    const xref = pdf.length;
+    pdf += 'xref' + NL + '0 ' + (objs.length + 1) + NL + '0000000000 65535 f ' + NL +
+      at.map((o) => String(o).padStart(10, '0') + ' 00000 n ' + NL).join('') +
+      'trailer' + NL + '<< /Size ' + (objs.length + 1) + ' /Root 1 0 R >>' + NL + 'startxref' + NL + xref + NL + '%%EOF';
+    const input = [...document.querySelectorAll('input[type=file]')].find((i) => (i.getAttribute('accept') || '').includes('.pdf'));
+    const dt = new DataTransfer();
+    dt.items.add(new File([pdf], ${JSON.stringify(title + '.pdf')}, { type: 'application/pdf' }));
+    input.files = dt.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    return 1;
+  })()`);
+  const book = await session.waitFor(
+    `(() => new Promise(r => { const q = indexedDB.open('books'); q.onsuccess = () => {
+      const g = q.result.transaction('data','readonly').objectStore('data').getAll();
+      g.onsuccess = () => { const b = g.result.find(x => x.title.startsWith(${JSON.stringify(title)}));
+        r(b ? { id: b.id, pages: (b.elementHtml.match(/data-pdf-page=/g) || []).length } : null); };
+    }; }))()`,
+    { label: 'the PDF to appear in IndexedDB' }
+  );
+  try {
+    if (book.pages !== 2) throw new Error(`${book.pages} of 2 pages kept: the sparse page was dropped`);
+    return '稀疏的第 2 页留下了（2 / 2 页）';
+  } finally {
+    await session.evaluate(`new Promise((r) => {
+      const q = indexedDB.open('books');
+      q.onsuccess = () => {
+        const tx = q.result.transaction(['data', 'bookmark'], 'readwrite');
+        tx.objectStore('data').delete(${book.id});
+        tx.objectStore('bookmark').delete(${book.id});
+        tx.oncomplete = () => r(1);
+      };
+    })`);
+  }
+}
+
 let snap;
 let bookId = 0;
 try {
@@ -2362,6 +2421,7 @@ try {
     ['书库：悬停浮窗在右键时收起', rightClickDropsHoverPopover, { modes: ONCE }],
     ['书签：手动书签不被自动书签覆盖，R 能回去', manualBookmarkSurvivesAutoSave],
     ['Markdown：标题不独占一页，分页下标题和列表有样式', markdownTitleSharesItsPage, { modes: ['paginated'] }],
+    ['PDF 导入：只有几行字的扫描页不被当成空白页丢掉', sparseScanPageIsKept, { modes: ONCE }],
     ['OCR：套着应用的 CSP 也能识别（安装版曾全部失败）', ocrRunsUnderTheAppCsp, { modes: ONCE }],
     ['Kokoro：套着应用的 CSP 也能合成（安装版曾从不出声）', kokoroRunsUnderTheAppCsp, { modes: ONCE }]
   ];

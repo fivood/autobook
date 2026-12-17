@@ -297,32 +297,22 @@ async function renderPageToBlob(
     await page.render({ canvasContext: ctx, viewport: scaled }).promise;
 
     // Detect blank canvas (silent render failure, e.g. an image decoder
-    // that bailed). Downscale the whole page into a tiny canvas and scan
-    // every pixel of THAT: averaging drags ink anywhere on the page into
-    // the tiny pixels, so coverage is 100%. The previous approach — 7
-    // fixed 20×20 spots (0.19% coverage) — misdeclared sparse pages
-    // blank: a chapter-opening page of an airy CJK layout can have all
-    // 7 spots land in whitespace (bit a Perec novella with 238×433pt
-    // pages: 72 of 128 rendered pages were thrown away).
-    const probe = document.createElement('canvas');
-    probe.width = 24;
-    probe.height = 32;
-    const probeCtx = probe.getContext('2d');
+    // that bailed) by reading every pixel of the page itself. Two cheaper
+    // probes both threw real pages away: 7 fixed 20×20 spots missed a sparse
+    // chapter-opening page (a Perec novella lost 72 of 128 pages), and a
+    // 24×32 thumbnail drawn with drawImage still did — a single downscale
+    // samples the source instead of averaging it, so a page with a few
+    // lines of text at the top (a chapter's last page in 杀人不难) came out
+    // pure white and vanished from the book. A full read is ~6 ms on a
+    // blank 900px page and stops at the first ink on any other.
     let hasContent = false;
-    if (probeCtx) {
-      probeCtx.fillStyle = '#ffffff';
-      probeCtx.fillRect(0, 0, probe.width, probe.height);
-      probeCtx.drawImage(canvas, 0, 0, probe.width, probe.height);
-      const px = probeCtx.getImageData(0, 0, probe.width, probe.height);
-      for (let i = 0; i < px.data.length; i += 4) {
-        if (px.data[i] < 250 || px.data[i + 1] < 250 || px.data[i + 2] < 250) {
-          hasContent = true;
-          break;
-        }
+    const px = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+    for (let i = 0; i < px.length; i += 4) {
+      if (px[i] < 250 || px[i + 1] < 250 || px[i + 2] < 250) {
+        hasContent = true;
+        break;
       }
     }
-    probe.width = 0;
-    probe.height = 0;
     if (!hasContent) return undefined;
 
     const blob = await new Promise<Blob | undefined>((resolve) => {
