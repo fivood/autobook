@@ -8,9 +8,9 @@
   export let applyHeaderClasses = true;
 </script>
 
-<section class="pb-8 md:pb-3">
+<section class="pb-3">
   <div class="flex">
-    <h2 class="mb-2" class:text-xl={applyHeaderClasses} class:font-medium={applyHeaderClasses}>
+    <h2 class="mb-2" class:text-body={applyHeaderClasses} class:font-semibold={applyHeaderClasses}>
       {#if tooltip}
         <Popover contentText={tooltip} contentStyles="padding: 0.5rem;">
           <Fa icon={faCircleQuestion} slot="icon" class="mx-2" />
@@ -22,7 +22,15 @@
     </h2>
     <slot name="header" />
   </div>
-  <div>
+  <div class="controls">
     <slot />
   </div>
 </section>
+
+<style>
+  /* inputClasses' top margin is for a field under its own label; here it put
+     fields 4px below the toggles in the same row. */
+  .controls > :global(.settings-input) {
+    margin-top: 0;
+  }
+</style>
