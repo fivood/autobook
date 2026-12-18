@@ -40,6 +40,7 @@ import {
   type OcrModelProfile
 } from './pdf-ocr';
 import { ocrPlainText } from './ocr-correct';
+import { dropPageFurniture } from './ocr-page-furniture';
 
 export interface OcrProgress {
   page: number;
@@ -214,7 +215,7 @@ function itemsToTextLayer(items: OcrLineItem[]): TextLayerBuild {
   const textParts: string[] = [];
   let chars = 0;
 
-  for (const it of items) {
+  for (const it of dropPageFurniture(items)) {
     const text = it.text?.trim();
     if (!text) continue;
     if (!it.poly || it.poly.length < 3) continue;
