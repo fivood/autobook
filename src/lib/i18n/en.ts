@@ -977,6 +977,13 @@ export default {
   'sync.lastSync': 'Last sync: {time}',
 
   'update.checkFailed': 'Update check failed',
+  'update.error.platformMissing': 'A new version is out, but the installer for this computer is still uploading. Check again in a little while.',
+  'update.error.signature': 'The downloaded installer failed its signature check, so it wasn’t installed. Try again later, or download it from the GitHub releases page.',
+  'update.error.cancelled': 'Installation needs your permission and it was cancelled or refused, so nothing was installed.',
+  'update.error.download': 'The installer couldn’t be downloaded. Try again later.',
+  'update.error.badFeed': 'Update information isn’t available right now, probably a problem on the update server. Try again later.',
+  'update.error.network': 'Can’t reach the update server. Check your network or proxy settings and try again.',
+  'update.error.unknown': 'Something went wrong. Try again later. Details: {detail}',
 
   'update.checking': 'Checking for updates…',
   'update.upToDate.title': 'Up to date',

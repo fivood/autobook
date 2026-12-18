@@ -7,7 +7,12 @@
 import MessageDialog from '$lib/components/message-dialog.svelte';
 import UpdateDialog from '$lib/components/updater/update-dialog.svelte';
 import { dialogManager } from '$lib/data/dialog-manager';
-import { checkForUpdate, pendingUpdate$, type UpdateInfo } from '$lib/functions/updater/check-for-update';
+import {
+  checkForUpdate,
+  describeUpdateError,
+  pendingUpdate$,
+  type UpdateInfo
+} from '$lib/functions/updater/check-for-update';
 import { tImmediate } from '$lib/i18n';
 import { get, writable } from 'svelte/store';
 
@@ -29,7 +34,7 @@ export async function manualCheckUpdate() {
     dialogManager.dialogs$.next([
       {
         component: MessageDialog,
-        props: { title: tImmediate('update.checkFailed'), message: err?.message ?? String(err) }
+        props: { title: tImmediate('update.checkFailed'), message: describeUpdateError(err) }
       }
     ]);
     return;

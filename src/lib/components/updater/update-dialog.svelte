@@ -5,7 +5,7 @@
   import { t } from '$lib/i18n';
   import { createEventDispatcher, onMount } from 'svelte';
   import type { UpdateInfo, ProgressEvent } from '$lib/functions/updater/check-for-update';
-  import { relaunchApp } from '$lib/functions/updater/check-for-update';
+  import { describeUpdateError, relaunchApp } from '$lib/functions/updater/check-for-update';
   import { submitReport } from '$lib/functions/report-error';
   import { marked } from 'marked';
   import { sanitizeHtml } from '$lib/functions/sanitize-html';
@@ -88,12 +88,12 @@
       await relaunchApp();
     } catch (err: any) {
       phase = 'error';
-      errorMessage = err?.message ?? String(err);
+      errorMessage = describeUpdateError(err);
       // Best-effort telemetry: let the operator know when auto-updates fail
       // in the wild (installer locks, network, signature issues, etc.).
       submitReport({
         type: 'update',
-        message: errorMessage,
+        message: err?.message ?? String(err),
         currentVersion: update.currentVersion,
         targetVersion: update.version,
         context: { name: err?.name, code: err?.code }

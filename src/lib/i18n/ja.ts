@@ -981,6 +981,13 @@ export default {
   'sync.lastSync': '前回の同期：{time}',
 
   'update.checkFailed': 'アップデート確認に失敗',
+  'update.error.platformMissing': '新しいバージョンは公開済みですが、このコンピューター用のインストーラーはまだアップロード中です。しばらくしてからもう一度確認してください。',
+  'update.error.signature': 'ダウンロードしたインストーラーが署名チェックを通らなかったため、インストールしませんでした。時間をおいて再試行するか、GitHub のリリースページから手動でダウンロードしてください。',
+  'update.error.cancelled': 'インストールの許可が得られなかった（キャンセルまたは認証失敗）ため、インストールしませんでした。',
+  'update.error.download': 'インストーラーをダウンロードできませんでした。時間をおいて再試行してください。',
+  'update.error.badFeed': '更新情報を取得できません。更新サーバー側の問題の可能性があります。時間をおいて再試行してください。',
+  'update.error.network': '更新サーバーに接続できません。ネットワークやプロキシの設定を確認して、再試行してください。',
+  'update.error.unknown': '問題が発生しました。時間をおいて再試行してください。詳細: {detail}',
 
   'update.checking': '更新を確認中…',
   'update.upToDate.title': '最新版です',

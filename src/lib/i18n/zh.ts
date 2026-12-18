@@ -1019,6 +1019,13 @@ export default {
   'sync.lastSync': '上次同步：{time}',
 
   'update.checkFailed': '检查更新失败',
+  'update.error.platformMissing': '新版本已经发布，但适合这台电脑的安装包还在上传，过一会儿再检查一次就好。',
+  'update.error.signature': '下载的安装包没通过签名校验，为了安全没有安装。请稍后重试，或到 GitHub 发布页手动下载。',
+  'update.error.cancelled': '没有拿到安装授权（密码输入被取消或不正确），这次没有安装。',
+  'update.error.download': '安装包下载失败，稍后再试。',
+  'update.error.badFeed': '暂时拿不到更新信息，可能是更新服务器的问题，稍后再试。',
+  'update.error.network': '连不上更新服务器。请检查网络或代理设置，稍后再试。',
+  'update.error.unknown': '出了点问题，稍后再试。详细信息：{detail}',
 
   'update.checking': '正在检查更新…',
   'update.upToDate.title': '已是最新',

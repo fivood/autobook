@@ -5,6 +5,15 @@
 
 import { writable } from 'svelte/store';
 import { isTauri } from '$lib/data/env';
+import { tImmediate } from '$lib/i18n';
+import { updateErrorKey } from './update-error';
+
+/** What to show a person for an updater failure; the raw text only when we can't explain it. */
+export function describeUpdateError(err: any): string {
+  const raw = err?.message ?? String(err);
+  const key = updateErrorKey(raw);
+  return key ? tImmediate(key) : tImmediate('update.error.unknown', { detail: raw });
+}
 
 /**
  * The newer version a check found, kept after the dialog closes. Dismissing
