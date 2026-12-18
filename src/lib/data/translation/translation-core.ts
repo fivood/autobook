@@ -16,6 +16,11 @@ import {
 } from 'translator-workbench';
 import type { BooksDbBookData } from '$lib/data/database/books-db/versions/books-db';
 import { hasCloudCredentials } from '$lib/data/ai/endpoint';
+import { aiFetch } from '$lib/data/ai/ai-client';
+
+// translator-workbench types fetchImpl as `typeof fetch`, whose overloads in
+// this project include a cross-fetch init type; aiFetch takes the standard one.
+const workbenchFetch = aiFetch as unknown as typeof fetch;
 import { aiApiKey$, aiBaseUrl$, aiLocalBaseUrl$, aiModel$, aiProvider$, qwenMtApiKey$, qwenMtBaseUrl$, qwenMtModel$ } from '$lib/data/store';
 import { QwenMtProvider } from '$lib/data/translation/qwen-mt-provider';
 import { tImmediate } from '$lib/i18n';
@@ -100,16 +105,16 @@ export function localTranslationBaseUrl(): string {
 }
 
 export async function checkLocalTranslationRuntime(): Promise<ProviderHealth> {
-  return new OllamaProvider({ baseUrl: localTranslationBaseUrl() }).healthCheck();
+  return new OllamaProvider({ baseUrl: localTranslationBaseUrl(), fetchImpl: workbenchFetch }).healthCheck();
 }
 
 export async function listLocalTranslationModels(): Promise<ModelInfo[]> {
-  return new OllamaProvider({ baseUrl: localTranslationBaseUrl() }).listModels();
+  return new OllamaProvider({ baseUrl: localTranslationBaseUrl(), fetchImpl: workbenchFetch }).listModels();
 }
 
 /** Provider for the draft pass, pointed at the configured local runtime. */
 export function createLocalTranslationProvider(): OllamaProvider {
-  return new OllamaProvider({ baseUrl: localTranslationBaseUrl() });
+  return new OllamaProvider({ baseUrl: localTranslationBaseUrl(), fetchImpl: workbenchFetch });
 }
 
 const TRANSLATION_SCHEMA = {
@@ -147,7 +152,7 @@ class AnthropicTranslationProvider implements TranslationProvider {
 
   async healthCheck(signal?: AbortSignal): Promise<ProviderHealth> {
     try {
-      const res = await fetch(`${this.baseUrl}/v1/messages`, {
+      const res = await aiFetch(`${this.baseUrl}/v1/messages`, {
         method: 'POST',
         headers: this.requestHeaders(),
         body: JSON.stringify({ model: cloudTranslationModel(), max_tokens: 1, messages: [{ role: 'user', content: 'ping' }] }),
@@ -174,7 +179,7 @@ class AnthropicTranslationProvider implements TranslationProvider {
       request.styleGuide ? `Style guide:\n${request.styleGuide}` : ''
     ].filter(Boolean).join('\n');
 
-    const res = await fetch(`${this.baseUrl}/v1/messages`, {
+    const res = await aiFetch(`${this.baseUrl}/v1/messages`, {
       method: 'POST',
       headers: this.requestHeaders(),
       body: JSON.stringify({
@@ -250,7 +255,8 @@ export function createCloudTranslationProvider(): TranslationProvider {
   }
   return new OpenAICompatibleProvider({
     baseUrl: baseUrl || 'https://api.openai.com/v1',
-    apiKey: apiKey || undefined
+    apiKey: apiKey || undefined,
+    fetchImpl: workbenchFetch
   });
 }
 
@@ -282,6 +288,7 @@ export function qwenMtDraftReady(): boolean {
 export function createDraftProvider(): TranslationProvider {
   if (qwenMtDraftReady()) {
     return new QwenMtProvider({
+      fetchImpl: workbenchFetch,
       baseUrl: qwenMtBaseUrl$.getValue().trim(),
       apiKey: qwenMtApiKey$.getValue().trim() || undefined,
       model: qwenMtModel$.getValue().trim()

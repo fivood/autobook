@@ -610,11 +610,11 @@
     <SettingsTts />
 
   {:else if activeSettings === 'AI'}
-    <!-- One parent for both: their section headers are siblings, so only the
-         first drops its divider (:first-child). No tab-level header above —
-         it only repeated the tab's name over a run of real sections. -->
+    <!-- One parent, so only the first section header drops its divider
+         (:first-child). The model-file cards moved to 数据: they are about
+         disk space, and as the first thing here they pushed the provider
+         setup below the fold. -->
     <div class="lg:col-span-3">
-      <SettingsModels />
       <SettingsAi />
     </div>
 
@@ -711,6 +711,8 @@
         bind:selectedOptionId={showExternalPlaceholder}
       />
     </SettingsItemGroup>
+
+    <SettingsModels />
 
     <SettingsSectionHeader title={$t('settings.section.diagnostics')} hint={$t('settings.section.diagnosticsHint')} />
     <SettingsItemGroup title={$t('settings.item.diagnosticLog')} tooltip={$t('settings.tip.diagnosticLog')}>

@@ -31,6 +31,7 @@ import {
   isPlausibleCorrection,
   parseCorrectionResponse
 } from './ocr-correct';
+import { describeAiError } from '$lib/data/ai/ai-setup';
 
 export type OcrCorrectStatus = 'running' | 'finished' | 'errored';
 
@@ -73,6 +74,12 @@ export function clearOcrCorrectJob() {
 /** True when the book has a text layer worth correcting. */
 export function hasCorrectableText(book: Pick<BooksDbBookData, 'elementHtml'>): boolean {
   return /class="pdf-text-layer"/.test(book.elementHtml || '');
+}
+
+/** The same plain-language wording the reader drawer and 测试连接 use. */
+function failureText(err: unknown, model: string): string {
+  const { message, detail } = describeAiError(err, model);
+  return detail ? `${message}（${detail}）` : message;
 }
 
 export function startOcrCorrectJob(book: BooksDbBookData, opts: AiClientOpts): boolean {
@@ -175,7 +182,7 @@ export function startOcrCorrectJob(book: BooksDbBookData, opts: AiClientOpts): b
               ...s,
               status: aborted ? 'finished' : 'errored',
               failedBatches,
-              error: aborted ? undefined : err?.message || String(err)
+              error: aborted ? undefined : failureText(err, opts.model)
             }
           : s
       );

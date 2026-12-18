@@ -32,6 +32,7 @@
   import { resolveEndpoint, type ResolvedEndpoint } from '$lib/data/ai/endpoint';
   import { probeLocalModels } from '$lib/data/ai/local-model';
   import { buttonClasses } from '$lib/css-classes';
+  import { pagePath } from '$lib/data/env';
   import { t } from '$lib/i18n';
 
   export let manualBooks: BooksDbManualBook[] = [];
@@ -42,6 +43,8 @@
   const dispatch = createEventDispatcher<{ applied: { booksUpdated: number } }>();
 
   let endpoint: ResolvedEndpoint | undefined;
+  /** The setup hint waits for the probe, or it flashes before a local model is found. */
+  let probed = false;
   let expanded = false;
   let applying = false;
   let appliedNote = '';
@@ -59,7 +62,8 @@
       .then(() => (endpoint = resolveEndpoint('prefer-local', 7)))
       .catch(() => {
         // No runtime simply leaves `endpoint` undefined and hides the button.
-      });
+      })
+      .finally(() => (probed = true));
   });
 
   onDestroy(() => {
@@ -185,6 +189,13 @@
       >
         {$t('stats.autotag.runModel', { n: modelCandidates.length })}
       </button>
+    {:else if probed && !endpoint && modelCandidates.length}
+      <!-- Not configured: one quiet line where the button would be, since
+           the reader is already looking at tags here. -->
+      <span class="text-xs text-muted">
+        {$t('stats.autotag.needAi')}
+        <a class="underline" href="{pagePath}/settings?tab=AI">{$t('stats.autotag.goSetup')}</a>
+      </span>
     {/if}
   </div>
 

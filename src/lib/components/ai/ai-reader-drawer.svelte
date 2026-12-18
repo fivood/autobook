@@ -25,8 +25,9 @@
   } from '$lib/data/store';
   import { streamChat, type AiMessage, type AiProvider } from '$lib/data/ai/ai-client';
   import { hasCloudCredentials, resolveEndpoint } from '$lib/data/ai/endpoint';
+  import { describeAiError } from '$lib/data/ai/ai-setup';
   import { probeLocalModels } from '$lib/data/ai/local-model';
-  import { plaintextSecrets$ } from '$lib/data/internal/writable-secret-subject';
+  import AiProviderSetup from '$lib/components/ai/ai-provider-setup.svelte';
   import {
     clampInt,
     estimateTokens,
@@ -68,6 +69,13 @@
   let logEl: HTMLDivElement;
   let index: BookTextIndex | undefined;
   let showSettings = false;
+  /**
+   * Shown in place of the empty-chat hint when nothing answers yet. Sticky
+   * once shown: with a preset's model prefilled, the first character of a
+   * pasted key already counts as "configured", and the card vanishing
+   * mid-paste would take the 测试连接 button with it.
+   */
+  let setupCard = false;
   /** i18n key of the notice shown when a question can't be sent yet. */
   let configNotice = '';
   /** What answered (or would answer): shown so a fallback to local is visible. */
@@ -101,7 +109,9 @@
       .catch(() => {
         // Folded into localProbe$; no local runtime just means no fallback.
       })
-      .then(pickEndpoint);
+      .then(() => {
+        if (!pickEndpoint()) setupCard = true;
+      });
   });
 
   const dispatch = createEventDispatcher<{ close: void }>();
@@ -173,10 +183,11 @@
       // model name used to surface as a failed request, or as nothing at all.
       const credentialsOk = hasCloudCredentials(provider, $aiApiKey$, $aiBaseUrl$);
       configNotice = credentialsOk && !$aiModel$.trim() ? 'ai.needModel' : 'ai.needConfig';
-      showSettings = true;
+      setupCard = true;
       return;
     }
     configNotice = '';
+    setupCard = false;
     input = '';
     messages = [...messages, { role: 'user', content: q }];
     await scrollToBottom();
@@ -223,7 +234,7 @@
       } else {
         messages = messages.map((m, i) =>
           i === messages.length - 1
-            ? { role: 'assistant', content: tImmediate('ai.requestFailed', { err: err?.message || err }), error: true }
+            ? { role: 'assistant', content: failureText(err, endpoint.opts.model), error: true }
             : m
         );
       }
@@ -250,17 +261,10 @@
     }
   }
 
-  function onProviderChange(ev: Event) {
-    aiProvider$.next((ev.currentTarget as HTMLSelectElement).value);
-  }
-  function onKeyInput(ev: Event) {
-    aiApiKey$.next((ev.currentTarget as HTMLInputElement).value);
-  }
-  function onBaseInput(ev: Event) {
-    aiBaseUrl$.next((ev.currentTarget as HTMLInputElement).value);
-  }
-  function onModelInput(ev: Event) {
-    aiModel$.next((ev.currentTarget as HTMLInputElement).value);
+  /** Plain words first; the provider's own message after, for anyone who needs it. */
+  function failureText(err: unknown, model: string): string {
+    const { message, detail } = describeAiError(err, model);
+    return detail ? `${message}\n\n${detail}` : message;
   }
 </script>
 
@@ -312,67 +316,21 @@
       {#if configNotice}
         <p class="mb-2 text-danger" role="alert">{$t(configNotice)}</p>
       {/if}
-      <label class="mb-2 flex items-center gap-2">
-        {$t('settings.ai.provider')}
-        <select
-          class="settings-input min-w-0 flex-1"
-          value={$aiProvider$}
-          on:change={onProviderChange}
-        >
-          <option value="anthropic">Anthropic</option>
-          <option value="openai">{$t('ai.providerOpenaiLabel')}</option>
-        </select>
-      </label>
-      <label class="mb-2 flex flex-col gap-1">
-        <span>{$t('settings.ai.apiKey')}</span>
-        <input
-          type="password"
-          class="settings-input"
-          value={$aiApiKey$}
-          on:input={onKeyInput}
-          placeholder={provider === 'anthropic' ? 'sk-ant-...' : $t('ai.keyPlaceholder')}
-          autocomplete="off"
-        />
-      </label>
-      <label class="mb-2 flex flex-col gap-1">
-        <span>{$t('ai.baseUrlLabel')}</span>
-        <input
-          type="text"
-          class="settings-input"
-          value={$aiBaseUrl$}
-          on:input={onBaseInput}
-          title={$t('ai.baseUrlTooltip')}
-          spellcheck="false"
-        />
-      </label>
-      <label class="mb-2 flex flex-col gap-1">
-        <span>{$t('settings.ai.model')}</span>
-        <input
-          type="text"
-          class="settings-input"
-          value={$aiModel$}
-          on:input={onModelInput}
-          spellcheck="false"
-        />
-      </label>
-      {#if $plaintextSecrets$.includes('aiApiKey')}
-        <p class="text-xs" style="color:var(--danger-color);" role="alert">{$t('ai.keyPlaintext')}</p>
-      {:else}
-        <p class="text-xs text-muted">{$t('ai.privacyNote')}</p>
-      {/if}
-      <p class="mt-1 text-xs text-muted">{$t('ai.localHint')}</p>
-      <!-- These four inputs are the same stores the settings page writes, kept
-           here only so a first-run user can start chatting without leaving the
-           book. Everything else (local runtime, per-feature switches) lives in
-           settings — this panel is deliberately not growing to match it. -->
-      <p class="mt-2 text-xs text-muted">
-        <a href="/settings" class="underline">{$t('ai.moreInSettings')}</a>
-      </p>
+      <AiProviderSetup compact />
     </div>
   {/if}
 
   <div bind:this={logEl} class="flex-1 overflow-y-auto px-4 py-3">
-    {#if !messages.length}
+    {#if setupCard && !messages.length && !showSettings}
+      <div class="py-2 text-sm">
+        {#if configNotice}
+          <p class="mb-2 text-danger" role="alert">{$t(configNotice)}</p>
+        {/if}
+        <p class="font-semibold">{$t('ai.setup.compactTitle')}</p>
+        <p class="mb-3 text-xs text-muted">{$t('ai.setup.compactHint')}</p>
+        <AiProviderSetup compact on:connected={pickEndpoint} />
+      </div>
+    {:else if !messages.length}
       <div class="py-8 text-center text-sm text-muted">
         <p>{$t(spoilerSafe ? 'ai.emptyHint1' : 'ai.emptyHint1Open')}</p>
         <p class="mt-2 text-xs">{$t('ai.emptyHint2')}</p>

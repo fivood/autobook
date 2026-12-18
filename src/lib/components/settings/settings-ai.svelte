@@ -1,5 +1,7 @@
 <script lang="ts">
   import SettingsSectionHeader from '$lib/components/settings/settings-section-header.svelte';
+  import AiProviderSetup from '$lib/components/ai/ai-provider-setup.svelte';
+  import SettingsAiFeatures from '$lib/components/settings/settings-ai-features.svelte';
   /**
    * One place for every model endpoint the app talks to.
    *
@@ -11,21 +13,18 @@
    *
    * TTS keeps its own section: its config is about voices and playback, not
    * about which LLM answers a request.
+   *
+   * Order is by how many people need it: the cloud service (pick, paste,
+   * test) first; local runtimes and the translation workbench's knobs stay
+   * folded away, since most readers never touch them.
    */
   import { onMount } from 'svelte';
   import Fa from 'svelte-fa';
   import { faRotateRight, faCheck, faCircleQuestion } from '@fortawesome/free-solid-svg-icons';
   import { inputClasses } from '$lib/css-classes';
   import {
-    aiApiKey$,
-    aiBaseUrl$,
-    aiGlossEnabled$,
     aiLocalBaseUrl$,
     aiLocalModel$,
-    aiMaxTokens$,
-    aiModel$,
-    aiProvider$,
-    aiTimeoutSec$,
     qwenMtApiKey$,
     qwenMtBaseUrl$,
     qwenMtModel$,
@@ -43,8 +42,7 @@
     probeLocalModels,
     resolveLocalModel
   } from '$lib/data/ai/local-model';
-  import { hasCloudCredentials } from '$lib/data/ai/endpoint';
-  import { plaintextSecrets$ } from '$lib/data/internal/writable-secret-subject';
+  import { isTauri } from '$lib/data/env';
   import { t } from '$lib/i18n';
 
   let probing = false;
@@ -82,15 +80,29 @@
 
   $: models = $localProbe$.models;
   $: autoPick = pickLocal(0, $localProbe$, $aiLocalModel$);
-  // What each feature would actually use right now, so the effect of a change
-  // is visible here instead of only at the point of use.
-  $: glossModel =
-    pickLocal(1.5, $localProbe$, $aiLocalModel$) ||
-    (hasCloudCredentials($aiProvider$, $aiApiKey$, $aiBaseUrl$) ? $aiModel$ : '');
 </script>
 
-<SettingsSectionHeader title={$t('settings.ai.localHeading')} hint={$t('settings.ai.localDescription')} />
+<SettingsSectionHeader title={$t('settings.ai.serviceHeading')} hint={$t('settings.ai.serviceDescription')} />
 <div class="settings-fields">
+  <AiProviderSetup />
+</div>
+
+<SettingsSectionHeader title={$t('settings.ai.featuresHeading')} hint={$t('settings.ai.featuresDescription')} />
+<SettingsAiFeatures />
+
+<SettingsSectionHeader title={$t('settings.ai.localHeading')} hint={$t('settings.ai.localDescription')} />
+<details class="settings-fields rounded-md border border-current/20 px-3 py-2" open={$localProbe$.status === 'ready'}>
+  <summary class="cursor-pointer">
+    <b>Ollama</b>
+    <span class="text-sm text-muted">
+      · {$localProbe$.status === 'ready'
+        ? $t('settings.ai.foundModels', { n: models.length })
+        : $localProbe$.status === 'probing'
+          ? $t('settings.ai.probing')
+          : $t('settings.ai.localSummaryNone')}
+    </span>
+  </summary>
+  <div class="mt-3">
 
   <label class="mb-3 block">
     <span class="settings-field-label">{$t('settings.ai.localBaseUrl')}</span>
@@ -127,8 +139,10 @@
          rather than guessed at. -->
     <p class="mb-3 rounded border border-current/20 p-2 text-xs text-muted leading-relaxed">
       {$localProbe$.error}
-      <br />
-      {$t('settings.ai.corsHint')}
+      {#if !isTauri()}
+        <br />
+        {$t('settings.ai.corsHint')}
+      {/if}
     </p>
   {/if}
 
@@ -148,92 +162,17 @@
     </label>
   {/if}
 
-</div>
-
-<SettingsSectionHeader title={$t('settings.ai.cloudHeading')} hint={$t('settings.ai.cloudDescription')} />
-<div class="settings-fields">
-
-  <label class="mb-3 block">
-    <span class="settings-field-label">{$t('settings.ai.provider')}</span>
-    <select class={inputClasses} bind:value={$aiProvider$}>
-      <option value="anthropic">Anthropic</option>
-      <option value="openai">{$t('ai.providerOpenaiLabel')}</option>
-    </select>
-  </label>
-
-  <label class="mb-3 block">
-    <span class="settings-field-label">{$t('settings.ai.apiKey')}</span>
-    <input
-      type="password"
-      class={inputClasses}
-      bind:value={$aiApiKey$}
-      spellcheck="false"
-      autocomplete="off"
-      placeholder={$aiProvider$ === 'anthropic' ? 'sk-ant-...' : $t('ai.keyPlaceholder')}
-    />
-  </label>
-
-  <label class="mb-3 block">
-    <span class="settings-field-label">{$t('settings.ai.model')}</span>
-    <input type="text" class={inputClasses} bind:value={$aiModel$} spellcheck="false" />
-  </label>
-
-  <label class="mb-3 block">
-    <span class="settings-field-label">{$t('settings.ai.baseUrl')}</span>
-    <input
-      type="text"
-      class={inputClasses}
-      bind:value={$aiBaseUrl$}
-      spellcheck="false"
-      title={$t('ai.baseUrlTooltip')}
-    />
-  </label>
-
-  {#if $plaintextSecrets$.length}
-    <p class="mb-3 text-xs leading-relaxed" style="color:var(--danger-color);" role="alert">{$t('ai.keyPlaintext')}</p>
-  {:else}
-    <p class="mb-3 text-xs text-muted leading-relaxed">{$t('ai.privacyNote')}</p>
-  {/if}
-
-  <div class="mb-3 grid gap-3 sm:grid-cols-2">
-    <label class="block">
-      <span class="settings-field-label">{$t('settings.ai.maxTokens')}</span>
-      <input type="number" class={inputClasses} min="256" max="32000" step="256" bind:value={$aiMaxTokens$} />
-    </label>
-    <label class="block">
-      <span class="settings-field-label">{$t('settings.ai.timeoutSec')}</span>
-      <input type="number" class={inputClasses} min="30" max="900" step="10" bind:value={$aiTimeoutSec$} />
-    </label>
-  </div>
-
-</div>
-
-<SettingsSectionHeader title={$t('settings.ai.featuresHeading')} hint={$t('settings.ai.featuresDescription')} />
-<div class="settings-fields">
-
-  <label class="mb-2 flex items-start gap-2">
-    <input type="checkbox" class="mt-1" bind:checked={$aiGlossEnabled$} />
-    <span>
-      {$t('settings.ai.glossToggle')}
-      <span class="block text-xs text-muted">
-        {glossModel
-          ? $t('settings.ai.wouldUse', { model: glossModel })
-          : $t('settings.ai.noEndpoint')}
-      </span>
-    </span>
-  </label>
-
   {#if models.length && !models.some((m) => parseParameterBillions(m.parameterSize) >= 3)}
-    <p class="mt-2 text-xs text-muted">{$t('settings.ai.allModelsSmall')}</p>
+    <p class="mb-3 text-xs text-muted">{$t('settings.ai.allModelsSmall')}</p>
   {/if}
-
-  <p class="mt-4 text-xs text-muted leading-relaxed">{$t('settings.ai.spoilerNote')}</p>
-  <p class="mt-2 text-xs text-muted leading-relaxed">{$t('ai.localHint')}</p>
-
-</div>
+  <p class="mb-1 text-xs text-muted leading-relaxed">{$t('ai.localHint')}</p>
+  </div>
+</details>
 
 <SettingsSectionHeader title={$t('settings.translate.heading')} hint={$t('settings.translate.description')} />
-<div class="settings-fields">
+<details class="settings-fields rounded-md border border-current/20 px-3 py-2">
+  <summary class="cursor-pointer text-sm">{$t('settings.translate.summary')}</summary>
+  <div class="mt-3">
 
   <label class="mb-3 block">
     <span class="settings-field-label">{$t('settings.translate.targetLang')}</span>
@@ -285,10 +224,8 @@
     </label>
   </div>
 
-</div>
-
-<SettingsSectionHeader title={$t('settings.ai.qwenMtHeading')} hint={$t('settings.ai.qwenMtDescription')} />
-<div class="settings-fields">
+  <p class="settings-field-label mt-5">{$t('settings.ai.qwenMtHeading')}</p>
+  <p class="mb-3 text-xs leading-relaxed text-muted">{$t('settings.ai.qwenMtDescription')}</p>
 
   <label class="mb-3 block">
     <span class="settings-field-label">{$t('settings.ai.qwenMtBaseUrl')}</span>
@@ -302,4 +239,5 @@
     <span class="settings-field-label">{$t('settings.ai.qwenMtModel')}</span>
     <input type="text" class={inputClasses} bind:value={$qwenMtModel$} spellcheck="false" />
   </label>
-</div>
+  </div>
+</details>

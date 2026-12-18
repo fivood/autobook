@@ -36,6 +36,90 @@ export class AiTimeoutError extends Error {
 }
 
 /**
+ * The fetch every model request goes through. Plain browser fetch is subject
+ * to CORS, and OpenAI, 智谱, 火山方舟 and Ollama Cloud send no CORS headers at
+ * all — from the app's origin they were simply unreachable, and a local Ollama
+ * needed OLLAMA_ORIGINS edited before it could be found. The root layout swaps
+ * in the Tauri HTTP plugin (`tauri-ai-fetch.ts`); this module stays free of
+ * Tauri imports so the node tests can load it.
+ */
+export type AiFetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+
+let fetchImpl: AiFetch = (input, init) => fetch(input, init);
+
+export function setAiFetch(fn: AiFetch) {
+  fetchImpl = fn;
+}
+
+export const aiFetch: AiFetch = (input, init) => fetchImpl(input, init);
+
+/**
+ * A non-2xx answer from a model endpoint. Kept as its own type so the status
+ * survives to the UI — callers used to get only a message string and the
+ * reader saw `OpenAI 401: {...}` with no idea what to do about it.
+ */
+export class AiHttpError extends Error {
+  // Plain fields, not parameter properties: the node tests run in
+  // strip-only TypeScript mode, which rejects those.
+  readonly label: string;
+  readonly status: number;
+  readonly body: string;
+  constructor(label: string, status: number, body: string) {
+    super(`${label} ${status}: ${body}`);
+    this.name = 'AiHttpError';
+    this.label = label;
+    this.status = status;
+    this.body = body;
+  }
+}
+
+export type AiErrorKind =
+  | 'auth'
+  | 'balance'
+  | 'model'
+  | 'rate'
+  | 'region'
+  | 'server'
+  | 'network'
+  | 'timeout'
+  | 'cancelled'
+  | 'unknown';
+
+/**
+ * What went wrong, in terms a reader can act on. Providers disagree on status
+ * codes for the same problem (an empty balance is 402 at DeepSeek, 429
+ * `insufficient_quota` at OpenAI, 400 `Arrearage` at 百炼, 429 "monthly
+ * spending cap" at Gemini), so the body is checked before the status.
+ */
+export function classifyAiError(err: unknown): AiErrorKind {
+  if (err instanceof AiTimeoutError) return 'timeout';
+  if ((err as { name?: string })?.name === 'AbortError') return 'cancelled';
+  if (err instanceof AiHttpError) {
+    const body = err.body;
+    if (/unsupported_country|region.*not supported|not available in your (country|region)/i.test(body))
+      return 'region';
+    if (/insufficient.?(balance|quota|credit)|arrearage|余额不足|欠费|exceeded your current quota|spend(ing)? cap/i.test(body))
+      return 'balance';
+    // Gemini answers a bad key with 400 INVALID_ARGUMENT, not 401.
+    if (err.status === 401 || err.status === 403 || /api.?key.{0,20}(not valid|invalid)|(invalid|incorrect).{0,20}api.?key/i.test(body))
+      return 'auth';
+    if (err.status === 402) return 'balance';
+    if (
+      err.status === 404 ||
+      /model.{0,40}(not.?exist|not.?found|does not exist|unknown|invalid)|(unknown|invalid|no such) model|model_not_found/i.test(body)
+    )
+      return 'model';
+    if (err.status === 429) return 'rate';
+    if (err.status >= 500) return 'server';
+    return 'unknown';
+  }
+  // Browser fetch fails with TypeError; the Tauri plugin rejects with a bare
+  // string from reqwest ("error sending request for url …").
+  if (err instanceof TypeError || typeof err === 'string') return 'network';
+  return 'unknown';
+}
+
+/**
  * Abort signal that fires on the caller's abort OR on silence.
  *
  * The distinction matters more than it looks: callers treat `AbortError` as
@@ -134,7 +218,7 @@ export async function chatOnce(
     const base = (opts.baseUrl || 'http://127.0.0.1:11434').replace(/\/$/, '');
     const guard = silenceGuard(req.signal, 'Ollama', req.silenceTimeoutMs);
     try {
-      const res = await fetch(`${base}/api/chat`, {
+      const res = await aiFetch(`${base}/api/chat`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
@@ -146,7 +230,7 @@ export async function chatOnce(
         }),
         signal: guard.signal
       });
-      if (!res.ok) throw new Error(`Ollama ${res.status}: ${await safeReadBody(res)}`);
+      if (!res.ok) throw new AiHttpError('Ollama', res.status, await safeReadBody(res));
       const data = await res.json();
       return String(data?.message?.content ?? data?.response ?? '').trim();
     } catch (err) {
@@ -176,7 +260,7 @@ async function* streamOllama(
   const guard = silenceGuard(req.signal, 'Ollama', req.silenceTimeoutMs);
   let res: Response;
   try {
-    res = await fetch(`${base}/api/chat`, {
+    res = await aiFetch(`${base}/api/chat`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
@@ -193,7 +277,7 @@ async function* streamOllama(
   }
   if (!res.ok || !res.body) {
     guard.dispose();
-    throw new Error(`Ollama ${res.status}: ${await safeReadBody(res)}`);
+    throw new AiHttpError('Ollama', res.status, await safeReadBody(res));
   }
 
   const reader = res.body.getReader();
@@ -238,7 +322,7 @@ async function* streamAnthropic(
 ): AsyncGenerator<string, void, void> {
   const base = opts.baseUrl?.replace(/\/$/, '') || 'https://api.anthropic.com';
   const guard = silenceGuard(req.signal, 'Anthropic', req.silenceTimeoutMs);
-  const res = await fetch(`${base}/v1/messages`, {
+  const res = await aiFetch(`${base}/v1/messages`, {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
@@ -260,7 +344,7 @@ async function* streamAnthropic(
   });
   if (!res.ok || !res.body) {
     guard.dispose();
-    throw new Error(`Anthropic ${res.status}: ${await safeReadBody(res)}`);
+    throw new AiHttpError('Anthropic', res.status, await safeReadBody(res));
   }
   try {
     for await (const event of parseSse(res.body, guard.bump)) {
@@ -295,7 +379,7 @@ async function* streamOpenAi(
     ...req.messages
   ];
   const guard = silenceGuard(req.signal, 'OpenAI', req.silenceTimeoutMs);
-  const res = await fetch(`${base}/chat/completions`, {
+  const res = await aiFetch(`${base}/chat/completions`, {
     method: 'POST',
     // Local OpenAI-compatible servers (LM Studio, llama.cpp, Ollama's /v1)
     // take no key; sending `Bearer ` with nothing after it trips some of them.
@@ -307,7 +391,10 @@ async function* streamOpenAi(
       model: opts.model,
       stream: true,
       messages,
-      max_tokens: req.maxTokens ?? 4096
+      // api.openai.com rejects `max_tokens` on its reasoning models and wants
+      // `max_completion_tokens`, which other OpenAI-compatible servers mostly
+      // do not know — so only the official host gets the new name.
+      [/\/\/api\.openai\.com\//.test(`${base}/`) ? 'max_completion_tokens' : 'max_tokens']: req.maxTokens ?? 4096
     }),
     signal: guard.signal
   }).catch((err) => {
@@ -316,7 +403,7 @@ async function* streamOpenAi(
   });
   if (!res.ok || !res.body) {
     guard.dispose();
-    throw new Error(`OpenAI ${res.status}: ${await safeReadBody(res)}`);
+    throw new AiHttpError('OpenAI', res.status, await safeReadBody(res));
   }
   try {
     for await (const event of parseSse(res.body, guard.bump)) {
@@ -334,6 +421,41 @@ async function* streamOpenAi(
   } finally {
     guard.dispose();
   }
+}
+
+/**
+ * Ids a chat request can use. Model names go stale fast — `deepseek-chat` was
+ * retired in July 2026, the original kimi-k2 series in May — so the setup UI
+ * offers what the provider lists today rather than trusting a typed name.
+ */
+export async function listModels(opts: AiClientOpts, signal?: AbortSignal): Promise<string[]> {
+  let url: string;
+  let headers: Record<string, string> = {};
+  if (opts.provider === 'anthropic') {
+    url = `${opts.baseUrl?.replace(/\/$/, '') || 'https://api.anthropic.com'}/v1/models?limit=100`;
+    headers = {
+      'x-api-key': opts.apiKey,
+      'anthropic-version': '2023-06-01',
+      'anthropic-dangerous-direct-browser-access': 'true'
+    };
+  } else if (opts.provider === 'ollama') {
+    url = `${(opts.baseUrl || 'http://127.0.0.1:11434').replace(/\/$/, '')}/api/tags`;
+  } else {
+    url = `${opts.baseUrl?.replace(/\/$/, '') || 'https://api.openai.com/v1'}/models`;
+    if (opts.apiKey) headers = { authorization: `Bearer ${opts.apiKey}` };
+  }
+  const label = opts.provider === 'anthropic' ? 'Anthropic' : opts.provider === 'ollama' ? 'Ollama' : 'OpenAI';
+  const res = await aiFetch(url, { headers, signal });
+  if (!res.ok) throw new AiHttpError(label, res.status, await safeReadBody(res));
+  const body = await res.json();
+  const entries: Array<{ id?: string; model?: string; name?: string }> = body?.data || body?.models || [];
+  // Gemini lists `models/gemini-…`; its chat endpoint wants the bare id.
+  const ids = entries.map((m) => (m.id || m.model || m.name || '').replace(/^models\//, '')).filter(Boolean);
+  // ponytail: name-based filter; a provider that labels chat models oddly
+  // still has the 「自己填写」 escape hatch.
+  return [...new Set(ids)]
+    .filter((id) => !/embed|rerank|whisper|tts|dall-e|image|audio|moderation|flux|stable-diffusion|kolors|speech|bge-/i.test(id))
+    .sort((a, b) => a.localeCompare(b));
 }
 
 interface SseEvent {

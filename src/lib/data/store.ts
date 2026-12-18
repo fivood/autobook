@@ -67,6 +67,7 @@ import type { WritingMode } from './writing-mode';
 import { writableSetLocalStorageSubject } from './internal/writable-set-local-storage-subject';
 import { writableStringLocalStorageSubject } from './internal/writable-string-local-storage-subject';
 import { writableSecretSubject } from './internal/writable-secret-subject';
+import { inferPresetId } from './ai/ai-presets';
 import type { OcrModelProfile } from '$lib/functions/file-loaders/pdf/ocr-options';
 
 export const theme$ = writableStringLocalStorageSubject()('theme', 'sage-green-theme');
@@ -102,6 +103,22 @@ if (
 ) {
   localStorage.setItem('aiModel', 'claude-sonnet-4-6');
 }
+// Setups made before presets existed: recognise which preset they already
+// are. Only the preset id is written; provider, base URL, model and key stay
+// exactly as they were (and older builds sharing the key slot ignore it).
+if (
+  typeof localStorage !== 'undefined' &&
+  localStorage.getItem('aiPreset') === null &&
+  (localStorage.getItem('aiModel') || localStorage.getItem('aiBaseUrl'))
+) {
+  localStorage.setItem(
+    'aiPreset',
+    inferPresetId(localStorage.getItem('aiProvider') ?? 'anthropic', localStorage.getItem('aiBaseUrl') ?? '')
+  );
+}
+/** Which entry of AI_PRESETS filled in the cloud fields. '' = not chosen yet. */
+export const aiPreset$ = writableStringLocalStorageSubject()('aiPreset', '');
+/** The key of the current preset. Others' keys wait in `aiApiKey_<preset>` (ai-setup.ts). */
 export const aiApiKey$ = writableSecretSubject('aiApiKey');
 export const aiBaseUrl$ = writableStringLocalStorageSubject()('aiBaseUrl', '');
 export const aiModel$ = writableStringLocalStorageSubject()('aiModel', '');

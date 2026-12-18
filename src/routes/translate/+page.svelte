@@ -1350,7 +1350,10 @@
         {#if cloudReady}
           <p class="mt-3 text-sm text-muted">{$t('translate.source.cloudUsing', { provider: cloudProvider, model: cloudModel })}</p>
         {:else}
-          <p class="mt-3 text-sm" style="color:var(--danger-color);">{$t('translate.source.cloudNotReady')}</p>
+          <p class="mt-3 flex flex-wrap items-center gap-2 text-sm" style="color:var(--danger-color);">
+            {$t('translate.source.cloudNotReady')}
+            <a class="settings-btn" style="color:var(--font-color);" href="{pagePath}/settings?tab=AI">{$t('translate.source.connectAi')}</a>
+          </p>
         {/if}
       {/if}
       {#if translationDocument.format === 'html'}
@@ -1438,7 +1441,10 @@
         {#if cloudReady}
           <p class="mt-3 text-sm text-muted">{$t('translate.source.cloudUsing', { provider: cloudProvider, model: cloudModel })}</p>
         {:else}
-          <p class="mt-3 text-sm" style="color:var(--danger-color);">{$t('translate.source.cloudNotReady')}</p>
+          <p class="mt-3 flex flex-wrap items-center gap-2 text-sm" style="color:var(--danger-color);">
+            {$t('translate.source.cloudNotReady')}
+            <a class="settings-btn" style="color:var(--font-color);" href="{pagePath}/settings?tab=AI">{$t('translate.source.connectAi')}</a>
+          </p>
         {/if}
       {/if}
       <div class="mt-4 flex flex-wrap gap-2">

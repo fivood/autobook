@@ -45,6 +45,7 @@ tokio-tungstenite = { version = "0.24", features = ["connect", "rustls-tls-webpk
 futures-util = { version = "0.3", default-features = false, features = ["std", "sink"] }
 sha2 = "0.10"
 uuid = { version = "1", features = ["v4"] }
+tauri-plugin-http = { version = "~2.5", features = ["unsafe-headers"] }
 
 # secrets.rs keeps API keys in the login Keychain on macOS. Already in the
 # tree through tauri's own macOS deps.

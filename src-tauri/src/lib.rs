@@ -1086,6 +1086,8 @@ pub fn run() {
     .plugin(tauri_plugin_dialog::init())
     .plugin(tauri_plugin_updater::Builder::new().build())
     .plugin(tauri_plugin_process::init())
+    // Model requests (ai-client.ts `aiFetch`): most providers send no CORS headers.
+    .plugin(tauri_plugin_http::init())
     .manage(LaunchFiles(Mutex::new(Vec::new())))
     .invoke_handler(tauri::generate_handler![
       take_launch_files,

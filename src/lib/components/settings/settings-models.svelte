@@ -102,7 +102,7 @@
 </script>
 
 <SettingsSectionHeader title={$t('models.heading')} hint={$t('models.description')} />
-<div class="settings-fields space-y-3">
+<div class="settings-fields space-y-3 lg:col-span-3">
 
   {#each MODELS as model}
     {@const st = $statuses[model.id]}

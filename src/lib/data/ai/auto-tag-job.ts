@@ -36,6 +36,7 @@ import {
   remainingTagCapacity,
   type TaggableBook
 } from '$lib/data/ai/auto-tag';
+import { describeAiError } from '$lib/data/ai/ai-setup';
 
 /** What the caller knows about a book before any tagging happens. */
 export interface AutoTagInput {
@@ -137,6 +138,12 @@ export function selectBooksNeedingModel(inputs: readonly AutoTagInput[]): AutoTa
     (input) =>
       normalizeSubjectTags(input.subjects).length === 0 && (input.existingTags?.length ?? 0) === 0
   );
+}
+
+/** The same plain-language wording the reader drawer and 测试连接 use. */
+function failureText(err: unknown, model: string): string {
+  const { message, detail } = describeAiError(err, model);
+  return detail ? `${message}（${detail}）` : message;
 }
 
 export function startAutoTagJob(inputs: readonly AutoTagInput[], opts: AiClientOpts): boolean {
@@ -246,7 +253,7 @@ export function startAutoTagJob(inputs: readonly AutoTagInput[], opts: AiClientO
               ...s,
               status: aborted ? 'finished' : 'errored',
               failedBatches,
-              error: aborted ? undefined : err?.message || String(err)
+              error: aborted ? undefined : failureText(err, opts.model)
             }
           : s
       );

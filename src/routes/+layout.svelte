@@ -28,11 +28,13 @@
   import { NAV_DESTINATIONS } from '$lib/components/merged-header-icon/merged-entries';
   import { availableThemes } from '$lib/data/theme-option';
   import { highlightSlotStyles } from '$lib/data/highlight-color';
-  import { setAiTimeoutText } from '$lib/data/ai/ai-client';
+  import { setAiFetch, setAiTimeoutText } from '$lib/data/ai/ai-client';
+  import { tauriAiFetch } from '$lib/data/ai/tauri-ai-fetch';
   import { tImmediate } from '$lib/i18n';
   // ai-client can't import i18n (its node tests would break); every AI call
   // site shows err.message, so translating it here covers all of them.
   setAiTimeoutText((label, seconds) => tImmediate('ai.timeout', { label, seconds }));
+  if (isTauri()) setAiFetch(tauriAiFetch);
   import {
     controlAccent,
     FORMAT_HUE,

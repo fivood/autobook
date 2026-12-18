@@ -26,6 +26,7 @@ import {
 } from '$lib/data/store';
 import type { AiClientOpts, AiProvider } from '$lib/data/ai/ai-client';
 import { resolveLocalModel } from '$lib/data/ai/local-model';
+import { inferPresetId } from '$lib/data/ai/ai-presets';
 
 export type AiTier = 'prefer-local' | 'prefer-cloud';
 
@@ -41,9 +42,14 @@ export interface ResolvedEndpoint {
  * endpoint need a key; an OpenAI-compatible server at a custom address (LM
  * Studio, llama.cpp, Ollama's /v1) usually takes none, and asking for a dummy
  * key there was just friction.
+ *
+ * "Custom" means an address no preset owns: presets always fill in the base
+ * URL, so "any base URL" made a freshly picked DeepSeek with no key count as
+ * configured — every feature then offered itself and failed with a 401.
  */
 export function hasCloudCredentials(provider: string, apiKey: string, baseUrl: string): boolean {
-  return !!apiKey.trim() || (provider === 'openai' && !!baseUrl.trim());
+  if (apiKey.trim()) return true;
+  return provider === 'openai' && !!baseUrl.trim() && inferPresetId(provider, baseUrl) === 'custom';
 }
 
 function cloudOpts(): AiClientOpts | undefined {

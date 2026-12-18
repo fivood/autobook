@@ -29,9 +29,32 @@
     {
       "identifier": "fs:scope",
       "allow": [
-        { "path": "$DOCUMENT/AutoBook" },
-        { "path": "$DOCUMENT/AutoBook/**" },
-        { "path": "$DOCUMENT/AutoBook/*" }
+        {
+          "path": "$DOCUMENT/AutoBook"
+        },
+        {
+          "path": "$DOCUMENT/AutoBook/**"
+        },
+        {
+          "path": "$DOCUMENT/AutoBook/*"
+        }
+      ]
+    },
+    {
+      "identifier": "http:default",
+      "allow": [
+        {
+          "url": "https://*"
+        },
+        {
+          "url": "https://*:*"
+        },
+        {
+          "url": "http://*"
+        },
+        {
+          "url": "http://*:*"
+        }
       ]
     }
   ]

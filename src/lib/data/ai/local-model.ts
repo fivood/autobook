@@ -14,6 +14,7 @@
 
 import { aiLocalBaseUrl$, aiLocalModel$ } from '$lib/data/store';
 import { writableSubject } from '$lib/functions/svelte/store';
+import { aiFetch } from '$lib/data/ai/ai-client';
 
 export interface LocalModelInfo {
   id: string;
@@ -92,7 +93,7 @@ export async function probeLocalModels(force = false): Promise<LocalProbeState> 
   const timer = setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS);
 
   try {
-    const response = await fetch(`${baseUrl}/api/tags`, { signal: controller.signal });
+    const response = await aiFetch(`${baseUrl}/api/tags`, { signal: controller.signal });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const body = (await response.json()) as OllamaTagsResponse;
     const models: LocalModelInfo[] = (body.models || [])
@@ -116,11 +117,15 @@ export async function probeLocalModels(force = false): Promise<LocalProbeState> 
   } catch (error: any) {
     // A missing runtime is the common case, not an error worth surfacing.
     //
-    // A running-but-unreachable runtime is the confusing case: this fetch is
-    // cross-origin (app origin -> 127.0.0.1:11434), and Ollama only sends CORS
-    // headers for origins listed in OLLAMA_ORIGINS. A rejected preflight and a
-    // refused connection both surface as the same opaque TypeError, so the
-    // message has to name both causes rather than guess.
+    // In the app the probe goes through the HTTP plugin, which has no CORS, so
+    // its string error is a refused connection: the runtime is simply not
+    // running, and the "not detected" label already says that.
+    //
+    // In a plain browser the fetch is cross-origin (app origin ->
+    // 127.0.0.1:11434), and Ollama only sends CORS headers for origins listed
+    // in OLLAMA_ORIGINS. A rejected preflight and a refused connection both
+    // surface as the same opaque TypeError, so the message has to name both
+    // causes rather than guess.
     const isNetworkOpaque = error?.name === 'TypeError';
     const next: LocalProbeState = {
       status: 'unavailable',
@@ -128,11 +133,13 @@ export async function probeLocalModels(force = false): Promise<LocalProbeState> 
       error:
         error?.name === 'AbortError'
           ? 'timeout'
-          : isNetworkOpaque
-            ? `unreachable — runtime not running, or its CORS allow-list (OLLAMA_ORIGINS) excludes ${
-                typeof location !== 'undefined' ? location.origin : 'this app'
-              }`
-            : error?.message || String(error),
+          : typeof error === 'string' && /error sending request/i.test(error)
+            ? ''
+            : isNetworkOpaque
+              ? `unreachable — runtime not running, or its CORS allow-list (OLLAMA_ORIGINS) excludes ${
+                  typeof location !== 'undefined' ? location.origin : 'this app'
+                }`
+              : error?.message || String(error),
       probedAt: Date.now()
     };
     localProbe$.next(next);
