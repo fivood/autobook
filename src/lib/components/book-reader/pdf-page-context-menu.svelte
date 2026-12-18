@@ -35,7 +35,10 @@
   function onContextMenu(e: MouseEvent) {
     const target = e.target as HTMLElement;
     if (!target) return;
-    const img = target.closest('img.pdf-page-img, img.book-page-image') as HTMLImageElement | null;
+    // Between the lines of an OCR'd page the press lands on its text layer, over the image.
+    const img = (target.classList.contains('pdf-text-layer')
+      ? target.closest('.pdf-page-shell')?.querySelector('img.pdf-page-img')
+      : target.closest('img.pdf-page-img, img.book-page-image')) as HTMLImageElement | null;
     if (!img) return;
     const pageAttr = img.getAttribute('data-pdf-page');
     if (!pageAttr) return;

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { applyOcrCorrections, ocrPlainText } from '../src/lib/functions/file-loaders/pdf/ocr-correct.ts';
 import { readingOrder } from '../src/lib/functions/file-loaders/pdf/ocr-reading-order.ts';
+import { nearestLine } from '../src/lib/functions/pdf-page-shell.ts';
 import { movePos } from '../src/lib/functions/move-pos.ts';
 
 const span = (top: number, size: number, text: string) =>
@@ -76,6 +77,24 @@ test('reading order: a split column top first; a title before its columns, a cap
 test('reading order: a horizontal page is left as it is', () => {
   const items = [line('第二行', 10, 60, 300, 90), line('第一行', 10, 10, 300, 40)];
   assert.equal(readingOrder(items), items);
+});
+
+const box = (left: number, top: number, right: number, bottom: number) => ({
+  left, top, right, bottom, width: right - left, height: bottom - top
+});
+
+test('selection from a gap: the line at the pointer, nearest across before along', () => {
+  // 炼金术士 p.10's first lines: the second is a paragraph's short last line.
+  const lines = [box(480, 394, 784, 408), box(453, 418, 544, 432), box(454, 442, 684, 456)];
+  assert.equal(nearestLine(lines, 420, 425), 1, 'left margin');
+  assert.equal(nearestLine(lines, 650, 425), 1, 'beside the short line, not the long one above it');
+  assert.equal(nearestLine(lines, 600, 438), 2, 'between lines, the nearer one');
+  assert.equal(nearestLine(lines, 880, 790), 2, 'below the text, the last line');
+  // Vertical columns, right to left.
+  const columns = [box(800, 100, 820, 500), box(760, 100, 780, 300)];
+  assert.equal(nearestLine(columns, 770, 450), 1, 'under a short column, that column');
+  assert.equal(nearestLine(columns, 795, 90), 0, 'between columns, the nearer one');
+  assert.equal(nearestLine([], 0, 0), -1);
 });
 
 test('TXT export: no text layer, no text', () => {

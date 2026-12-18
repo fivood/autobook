@@ -191,7 +191,8 @@ export async function ocrComic(
   profile: OcrModelProfile,
   cacheKey: string,
   storage: ComicStorage,
-  onProgress?: (progress: ComicOcrProgress) => void
+  onProgress?: (progress: ComicOcrProgress) => void,
+  signal?: AbortSignal
 ): Promise<{ pages: ComicPageInfo[]; bubbles: ComicBubble[]; allCached: boolean }> {
   const engine = new PaddleOcrEngine(profile);
   const pages: ComicPageInfo[] = [];
@@ -199,6 +200,8 @@ export async function ocrComic(
   let allCached = true;
 
   for (let i = 0; i < pageBlobs.length; i++) {
+    // Pages done so far are in the cache: a rerun picks up from here.
+    if (signal?.aborted) throw new DOMException('Comic OCR stopped', 'AbortError');
     onProgress?.({ page: i, total: pageBlobs.length, cached: false });
 
     const cached = (await storage.readOcrCache(cacheKey, i)) as OcrCacheData | null;

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { page } from '$app/stores';
-  import { onMount } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import { inputAllowDirectory } from '$lib/functions/file-dom/input-allow-directory';
   import PageHeader from '$lib/components/page-header/page-header.svelte';
@@ -17,6 +17,7 @@
   import { hasIndexableText } from '$lib/data/ai/has-indexable-text';
   import { inpaintPageWithLama, type InpaintBubble } from '$lib/functions/comic-inpaint';
   import { prewarmOcr } from '$lib/functions/file-loaders/pdf/pdf-ocr';
+  import { isOcrJobRunning, ocrJob$ } from '$lib/functions/file-loaders/pdf/ocr-job-manager';
   import {
     OCR_LANGUAGE_OPTIONS,
     isOcrLanguageSupported,
@@ -91,6 +92,14 @@
   let statusMessage = '';
   let errorMessage = '';
   let comicOcrProgress: ComicOcrProgress | undefined;
+  /** Set while comic OCR runs. Leaving the page stops it: out of sight it
+   *  kept running, and next to a whole-book OCR the two swapped the one engine
+   *  every page (the book slowed to a page per 50 s, WebView2 peaked at 5 GB). */
+  let comicOcrAbort: AbortController | undefined;
+  let comicOcrStopped = false;
+  onDestroy(() => comicOcrAbort?.abort());
+  // Comic OCR waits for a whole-book OCR, the way a second book does.
+  $: bookOcrRunning = $ocrJob$?.status === 'running' ? $ocrJob$ : null;
   $: activeOcrProfile = normalizeOcrModelProfile($ocrModelProfile$);
   let enteredFromBook = false;
   let pendingComicOcr: {
@@ -565,6 +574,13 @@
   }
 
   async function runComicOcr(pageBlobs: Blob[], title: string, fmt: string, book?: import('$lib/data/database/books-db/versions/books-db').BooksDbBookData) {
+    if (isOcrJobRunning()) {
+      pendingComicOcr = { blobs: pageBlobs, title, fmt, book };
+      return;
+    }
+    comicOcrAbort = new AbortController();
+    comicOcrStopped = false;
+    const signal = comicOcrAbort.signal;
     loading = true;
     errorMessage = '';
     statusMessage = '';
@@ -616,7 +632,7 @@
       const { pages, bubbles, allCached } = await ocrComic(ocrBlobs, ocrLang, ocrProfile, cacheKey, storage, (progress) => {
         comicOcrProgress = progress;
         statusMessage = tImmediate('translate.comic.ocr', { done: progress.page + (progress.cached ? 1 : 0), total: progress.total });
-      });
+      }, signal);
       // Persist the language actually used onto the book once OCR starts, so
       // the library→translate entry keeps using it without re-picking.
       if (book) await persistBookOcrLang(book, ocrLang);
@@ -690,10 +706,17 @@
       }
       statusMessage = tImmediate('translate.comic.ready', { pages: pages.length, bubbles: bubbles.length });
     } catch (error) {
-      errorMessage = error instanceof Error ? error.message : String(error);
+      if ((error as Error)?.name === 'AbortError') {
+        pendingComicOcr = { blobs: pageBlobs, title, fmt, book };
+        statusMessage = '';
+        comicOcrStopped = true;
+      } else {
+        errorMessage = error instanceof Error ? error.message : String(error);
+      }
     } finally {
       loading = false;
       comicOcrProgress = undefined;
+      comicOcrAbort = undefined;
     }
   }
 
@@ -1099,6 +1122,7 @@
           {#if comicOcrProgress}
             {$t('translate.comic.ocr', { done: comicOcrProgress.page + (comicOcrProgress.cached ? 1 : 0), total: comicOcrProgress.total })}
             <span class="ml-2 inline-block h-1.5 rounded-full" style="width:{Math.round(((comicOcrProgress.page + 1) / comicOcrProgress.total) * 100)}%;background:var(--link-color);"></span>
+            <button class="btn-text ml-2" on:click={() => comicOcrAbort?.abort()}>{$t('translate.comic.stopOcr')}</button>
           {:else}
             {statusMessage || $t('translate.import.parsing')}
           {/if}
@@ -1147,6 +1171,7 @@
           {#if comicOcrProgress}
             {$t('translate.comic.ocr', { done: comicOcrProgress.page + (comicOcrProgress.cached ? 1 : 0), total: comicOcrProgress.total })}
             <span class="ml-2 inline-block h-1.5 rounded-full" style="width:{Math.round(((comicOcrProgress.page + 1) / comicOcrProgress.total) * 100)}%;background:var(--link-color);"></span>
+            <button class="btn-text ml-2" on:click={() => comicOcrAbort?.abort()}>{$t('translate.comic.stopOcr')}</button>
           {:else}
             {statusMessage || $t('translate.import.parsing')}
           {/if}
@@ -1203,7 +1228,10 @@
               {$t('translate.comic.ocr', { done: comicOcrProgress.page + (comicOcrProgress.cached ? 1 : 0), total: comicOcrProgress.total })}
               {#if comicOcrProgress.cached}<span class="text-muted">· {$t('translate.comic.cached')}</span>{/if}
             </span>
-            <span class="tabular-nums">{Math.round(((comicOcrProgress.page + 1) / comicOcrProgress.total) * 100)}%</span>
+            <span class="tabular-nums">
+              {Math.round(((comicOcrProgress.page + 1) / comicOcrProgress.total) * 100)}%
+              <button class="btn-text ml-2" on:click={() => comicOcrAbort?.abort()}>{$t('translate.comic.stopOcr')}</button>
+            </span>
           </div>
           <div class="mt-1.5 h-2 overflow-hidden rounded-full bg-current/20" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round(((comicOcrProgress.page + 1) / comicOcrProgress.total) * 100)}>
             <div class="h-full rounded-full transition-all duration-300" style="width:{Math.round(((comicOcrProgress.page + 1) / comicOcrProgress.total) * 100)}%;background:var(--link-color,#155e75);"></div>
@@ -1213,11 +1241,16 @@
         {:else}
           <button
             class={primaryButtonClasses}
-            disabled={busy}
+            disabled={busy || !!bookOcrRunning}
             on:click={() => { if (pendingComicOcr) runComicOcr(pendingComicOcr.blobs, pendingComicOcr.title, pendingComicOcr.fmt, pendingComicOcr.book); }}
           >
             {$t('translate.comic.runOcr')}
           </button>
+          {#if bookOcrRunning}
+            <p class="mt-2 text-sm text-muted">{$t('translate.comic.busyBookOcr', { title: bookOcrRunning.bookTitle })}</p>
+          {:else if comicOcrStopped}
+            <p class="mt-2 text-sm text-muted">{$t('translate.comic.ocrStopped')}</p>
+          {/if}
         {/if}
       </div>
     </section>

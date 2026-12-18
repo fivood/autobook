@@ -161,6 +161,7 @@
   import ComicTranslateBanner from '$lib/components/book-reader/comic-translate-banner.svelte';
   import ComicOverlay from '$lib/components/book-reader/comic-overlay.svelte';
   import { isScannedPdf } from '$lib/functions/file-loaders/pdf/pdf-ocr-runner';
+  import { hasCorrectableText } from '$lib/functions/file-loaders/pdf/ocr-correct-job';
   import { hasIndexableText, isComicBook } from '$lib/data/ai/has-indexable-text';
   import HighlightContextMenu from '$lib/components/book-reader/book-highlight/highlight-context-menu.svelte';
   import HighlightMemoDialog from '$lib/components/book-reader/book-highlight/highlight-memo-dialog.svelte';
@@ -1429,8 +1430,9 @@ ${$t('reader.ttsFailed.hint')}`
     if (!target.closest('.book-content')) return;
     // Page images (PDF scan pages, comic pages) own their own context menu —
     // the per-page OCR re-run. Highlights only apply to text, so skip the
-    // highlight logic here and let PdfPageContextMenu handle the event.
-    if (target.closest('img.pdf-page-img, img.book-page-image')) return;
+    // highlight logic here and let PdfPageContextMenu handle the event. Between
+    // the lines of an OCR'd page the press lands on its text layer instead.
+    if (target.closest('img.pdf-page-img, img.book-page-image') || target.classList.contains('pdf-text-layer')) return;
     handleBookContentContextMenu(ev);
   }
 
@@ -3023,7 +3025,10 @@ ${$t('reader.ttsFailed.hint')}`
 <!-- writing-horizontal-tb: under vertical text, inset-inline would stretch
      the stack top to bottom and the reader would reserve the whole screen. -->
 <div class="reader-banners writing-horizontal-tb" bind:borderBoxSize={bannerStackSize}>
-  {#if $rawBookData$ && isScannedPdf($rawBookData$)}
+  <!-- An OCR'd book is no longer "scanned", but the banner also offers AI
+       correction of its text layer: mounting on isScannedPdf alone hid that
+       from every book a whole-book run had finished. -->
+  {#if $rawBookData$ && (isScannedPdf($rawBookData$) || hasCorrectableText($rawBookData$))}
     <PdfOcrBanner book={$rawBookData$} />
   {/if}
   {#if $rawBookData$}

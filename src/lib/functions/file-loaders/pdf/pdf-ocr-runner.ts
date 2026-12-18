@@ -41,6 +41,7 @@ import {
 } from './pdf-ocr';
 import { ocrPlainText } from './ocr-correct';
 import { dropPageFurniture } from './ocr-page-furniture';
+import type { OcrCheckpointPage } from './ocr-checkpoint';
 import { isVerticalLine, readingOrder } from './ocr-reading-order';
 
 export interface OcrProgress {
@@ -487,7 +488,12 @@ export async function runOcr(
   lang: OcrLanguage,
   profile: OcrModelProfile,
   onProgress: (p: OcrProgress) => void,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  /** Pages an interrupted run already finished, and where to record new ones. */
+  checkpoint?: {
+    done: Map<number, OcrCheckpointPage>;
+    save: (pageNum: number, page: OcrCheckpointPage) => Promise<void>;
+  }
 ): Promise<{ book: BooksDbBookData; failedPages: number; totalPages: number; firstFailure: string }> {
   const original = book.elementHtml;
   const pages = findPageImages(original);
@@ -555,6 +561,14 @@ export async function runOcr(
       continue;
     }
 
+    const saved = checkpoint?.done.get(page.pageNum);
+    if (saved?.size === blob.size) {
+      chunks.push(buildPageShell(page.imgTag, saved.w, saved.h, saved.spans));
+      cursor = page.end;
+      onProgress({ page: progressPage, total, text: '' });
+      continue;
+    }
+
     let pageW = 0;
     let pageH = 0;
     let cleanText = '';
@@ -581,6 +595,9 @@ export async function runOcr(
       // Always emit the shell so the page is marked OCR'd even when the
       // engine returned nothing — text layer just renders empty.
       chunks.push(buildPageShell(page.imgTag, pageW, pageH, spans));
+      // Not after 中止 or a delete: the run is over, and the delete has
+      // already cleared this title's pages.
+      if (!signal?.aborted) await checkpoint?.save(page.pageNum, { size: blob.size, w: pageW, h: pageH, spans });
     } else {
       // Dimension probe failed — leave the image unwrapped so we don't
       // create a shell with garbage data-page-w/h that breaks scaling.

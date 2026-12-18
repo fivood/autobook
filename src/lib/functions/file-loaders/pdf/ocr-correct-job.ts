@@ -119,7 +119,9 @@ export function startOcrCorrectJob(book: BooksDbBookData, opts: AiClientOpts): b
             const original = sourceById.get(id);
             // Length-ratio guard: a "correction" far from the source is a
             // rewrite, not a fix. Dropping it costs one uncorrected line.
-            if (original && isPlausibleCorrection(original, corrected)) {
+            // Models echo unchanged lines back; counting them put the running
+            // total at twice what was finally applied (82 vs 40).
+            if (original && corrected !== original && isPlausibleCorrection(original, corrected)) {
               corrections.set(id, corrected);
             }
           }
@@ -154,7 +156,9 @@ export function startOcrCorrectJob(book: BooksDbBookData, opts: AiClientOpts): b
         if (fresh) {
           const { html, applied } = applyOcrCorrections(fresh.elementHtml || '', corrections);
           if (applied) {
-            await db.put('data', { ...fresh, elementHtml: html });
+            // The reader caches each formatted book per lastBookModified: without
+            // the bump, reopening it (instead of reloading) kept the old layer.
+            await db.put('data', { ...fresh, elementHtml: html, lastBookModified: Date.now() });
           }
           _store.update((s) =>
             s ? { ...s, progress: { ...s.progress, linesCorrected: applied } } : s

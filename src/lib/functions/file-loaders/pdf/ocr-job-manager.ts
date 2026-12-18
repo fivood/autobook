@@ -29,6 +29,7 @@ import { InternalStorageSources, StorageKey } from '$lib/data/storage/storage-ty
 import { getStorageHandler } from '$lib/data/storage/storage-handler-factory';
 import { mergeOcrResult, runOcr, type OcrProgress } from './pdf-ocr-runner';
 import { disposeOcrWorker, type OcrLanguage, type OcrModelProfile } from './pdf-ocr';
+import { clearOcrCheckpoint, loadOcrCheckpoint, saveOcrCheckpointPage } from './ocr-checkpoint';
 import { readerLayout } from '$lib/functions/rebase-sections';
 import { movePos, type SectionLayout } from '$lib/functions/move-pos';
 import { isTauri } from '$lib/data/env';
@@ -218,6 +219,10 @@ export function startOcrJob(
 
   (async () => {
     try {
+      const done = await loadOcrCheckpoint(book.title, lang, profile).catch((err) => {
+        console.warn('[ocr] could not read the pages an earlier run finished', err);
+        return new Map();
+      });
       const { book: updated, failedPages, totalPages, firstFailure } = await runOcr(
         book,
         lang,
@@ -225,7 +230,15 @@ export function startOcrJob(
         (p) => {
           _store.update((s) => (s ? { ...s, progress: p } : s));
         },
-        signal
+        signal,
+        {
+          done,
+          save: (pageNum, page) =>
+            saveOcrCheckpointPage(book.title, pageNum, lang, profile, page).catch((err) =>
+              // Only resuming is lost: an interruption would redo this page.
+              console.warn(`[ocr] could not save page ${pageNum} for resuming`, err)
+            )
+        }
       );
       // Nothing recognised at all: do not persist. runOcr still returns html
       // with the sentinel `<p class="pdf-ocr-text" hidden>` prepended, and that
@@ -260,6 +273,9 @@ export function startOcrJob(
       }
       const merged = mergeOcrResult(fresh, updated);
       await db.put('data', merged);
+      await clearOcrCheckpoint([book.title]).catch((err) =>
+        console.warn('[ocr] could not clear the finished run\'s saved pages', err)
+      );
       // Only retire the "scanned PDF" banner when something actually came out.
       // A run where every page failed used to land here all the same, and the
       // skip list then made sure the banner never offered a retry again — the
@@ -312,10 +328,13 @@ export function abortOcrJob() {
   abortCtrl?.abort();
 }
 
-/** For the library's delete: no point OCR'ing a book that's gone. */
+/** For the library's delete: no point OCR'ing a book that's gone, or keeping its pages to resume. */
 export function abortOcrJobForTitles(titles: string[]) {
   const job = get(_store);
   if (job?.status === 'running' && titles.includes(job.bookTitle)) abortCtrl?.abort();
+  clearOcrCheckpoint(titles).catch((err) =>
+    console.warn('[ocr] could not clear a deleted book\'s saved pages', err)
+  );
 }
 
 /** Clear the visible job state — used after the user has reloaded the

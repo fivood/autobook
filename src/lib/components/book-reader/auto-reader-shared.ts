@@ -215,9 +215,13 @@ export function extractText(root: HTMLElement, { speech = false } = {}): string 
       const tag = parent.tagName;
       if (tag !== 'SCRIPT' && tag !== 'STYLE') {
         const text = node.textContent || '';
+        // A PDF page's number over it is the reader's, not the book's: read
+        // out, every page began with it glued onto its first sentence.
         const silent =
           speech &&
-          (insideNoteMarker(parent, root, markerCache) || silentInRuby(parent, rubyCache));
+          (insideNoteMarker(parent, root, markerCache) ||
+            silentInRuby(parent, rubyCache) ||
+            parent.classList.contains('pdf-page-label'));
         parts.push(silent ? ' '.repeat(text.length) : text);
       }
     }

@@ -25,6 +25,8 @@
     ocrCorrectJob$,
     startOcrCorrectJob
   } from '$lib/functions/file-loaders/pdf/ocr-correct-job';
+  import { isScannedPdf } from '$lib/functions/file-loaders/pdf/pdf-ocr-runner';
+  import { loadOcrCheckpoint } from '$lib/functions/file-loaders/pdf/ocr-checkpoint';
   import { resolveEndpoint, type ResolvedEndpoint } from '$lib/data/ai/endpoint';
   import { probeLocalModels } from '$lib/data/ai/local-model';
   import { database } from '$lib/data/store';
@@ -48,6 +50,8 @@
 
   $: skippedIds = new Set(($ocrSkippedBooks$ || '').split(',').filter(Boolean).map(Number));
   $: skippedForThisBook = book?.id != null && skippedIds.has(book.id);
+  // Also mounted for OCR'd books (for correction), which must not be offered OCR again.
+  $: scanned = isScannedPdf(book);
 
   let dismissed = false;
   // Job state for THIS book only — ignore jobs belonging to other books.
@@ -75,6 +79,17 @@
       })
       .catch(() => {
         // A failed per-book write just loses the override; global default wins.
+      });
+  }
+
+  // Pages an interrupted run already finished in this language: 继续 skips them.
+  let resumable = 0;
+  $: if (book?.title && !jobForThisBook) {
+    loadOcrCheckpoint(book.title, ocrLang, activeProfile as OcrModelProfile)
+      .then((done) => (resumable = done.size))
+      .catch(() => {
+        // Unreadable only hides the hint; 开始 still resumes if it can read them then.
+        resumable = 0;
       });
   }
 
@@ -143,13 +158,21 @@
     startOcrCorrectJob(book, endpoint.opts);
   }
 
+  let applyLater = false;
+
   function applyCorrectAndReload() {
+    // A reload ends every job running in this window: it stopped another
+    // book's whole-book OCR at 21/128 without a word.
+    if (isOcrJobRunning()) {
+      applyLater = true;
+      return;
+    }
     clearOcrCorrectJob();
     window.location.reload();
   }
 </script>
 
-{#if !dismissed && !skippedForThisBook && $pdfOcrPromptEnabled$}
+{#if scanned && !dismissed && !skippedForThisBook && $pdfOcrPromptEnabled$}
   <div class="banner">
     {#if jobForThisBook?.status === 'running'}
       <Fa icon={faFileLines} class="ico" />
@@ -194,7 +217,9 @@
         <div class="meta">
           {otherBookRunning
             ? $t('ocrBanner.busyOther', { title: $ocrJob$?.bookTitle ?? '' })
-            : $t('ocrBanner.intro')}
+            : resumable
+              ? $t('ocrBanner.resumeHint', { n: resumable })
+              : $t('ocrBanner.intro')}
         </div>
       </div>
       <label class="lang">
@@ -204,7 +229,9 @@
           {/each}
         </select>
       </label>
-      <button class="btn primary" on:click={start} disabled={otherBookRunning}>{$t('ocrBanner.start')}</button>
+      <button class="btn primary" on:click={start} disabled={otherBookRunning}>
+        {resumable ? $t('ocrBanner.resume') : $t('ocrBanner.start')}
+      </button>
       <button class="btn" on:click={dontAskForThisBook} title={$t('ocrBanner.imagesOnlyTitle')}>{$t('ocrBanner.imagesOnly')}</button>
       <button class="btn ghost" on:click={dismiss} title={$t('ocrBanner.dismissSession')}><Fa icon={faTimes} /></button>
     {/if}
@@ -239,12 +266,16 @@
           {$t('ocrBanner.correctDone', { fixed: correctJobForThisBook.progress.linesCorrected, total: correctJobForThisBook.progress.totalLines })}
         </div>
         <div class="meta">
-          {correctJobForThisBook.failedBatches
-            ? $t('ocrBanner.correctPartial', { n: correctJobForThisBook.failedBatches })
-            : $t('ocrBanner.correctApplyHint')}
+          {applyLater
+            ? $t('ocrBanner.correctApplyLater')
+            : correctJobForThisBook.failedBatches
+              ? $t('ocrBanner.correctPartial', { n: correctJobForThisBook.failedBatches })
+              : $t('ocrBanner.correctApplyHint')}
         </div>
       </div>
-      <button class="btn primary" on:click={applyCorrectAndReload}>{$t('ocrBanner.applyReload')}</button>
+      {#if !applyLater}
+        <button class="btn primary" on:click={applyCorrectAndReload}>{$t('ocrBanner.applyReload')}</button>
+      {/if}
       <button class="btn ghost" on:click={clearOcrCorrectJob}><Fa icon={faTimes} /></button>
     {:else}
       <Fa icon={faWandMagicSparkles} class="ico" />

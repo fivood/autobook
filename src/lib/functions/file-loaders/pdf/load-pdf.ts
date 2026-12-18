@@ -696,7 +696,7 @@ async function loadPdfInner(
     // image width via --pdf-scale-factor (set by pdf-page-shell action).
     '.pdf-page-shell { position: relative; width: 100%; max-width: 100%; margin: 0 auto; overflow: hidden; } ' +
     '.pdf-page-shell > img.pdf-page-img { display: block; width: 100%; height: 100%; } ' +
-    '.pdf-text-layer { position: absolute; inset: 0; transform-origin: 0 0; transform: scale(var(--pdf-scale-factor, 1)); pointer-events: none; line-height: 1; font-family: serif; opacity: 1; }' +
+    '.pdf-text-layer { position: absolute; left: 0; top: 0; width: calc(100% / var(--pdf-scale-factor, 1)); height: calc(100% / var(--pdf-scale-factor, 1)); transform-origin: 0 0; transform: scale(var(--pdf-scale-factor, 1)); line-height: 1; font-family: serif; opacity: 1; }' +
     '.pdf-text-layer > span { position: absolute; color: transparent; white-space: pre; transform-origin: 0 0; pointer-events: auto; cursor: text; user-select: text; }' +
     '.pdf-text-layer > span::selection { background: rgba(0, 110, 255, 0.32); color: transparent; }';
 
