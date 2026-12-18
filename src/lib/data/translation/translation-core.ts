@@ -16,11 +16,22 @@ import {
 } from 'translator-workbench';
 import type { BooksDbBookData } from '$lib/data/database/books-db/versions/books-db';
 import { hasCloudCredentials } from '$lib/data/ai/endpoint';
-import { aiFetch } from '$lib/data/ai/ai-client';
+import { aiFetch, type AiFetch } from '$lib/data/ai/ai-client';
 
 // translator-workbench types fetchImpl as `typeof fetch`, whose overloads in
 // this project include a cross-fetch init type; aiFetch takes the standard one.
 const workbenchFetch = aiFetch as unknown as typeof fetch;
+
+// The workbench's Ollama provider sends no `think`, so a thinking model
+// reasons before every batch — the same 15× slowdown ai-client's Ollama
+// calls turn off. Its payload is built inside the package; this is the seam.
+const ollamaNoThinking: AiFetch = (input, init) => {
+  if (typeof init?.body === 'string' && String(input).endsWith('/api/chat')) {
+    init = { ...init, body: JSON.stringify({ ...JSON.parse(init.body), think: false }) };
+  }
+  return aiFetch(input, init);
+};
+const ollamaFetch = ollamaNoThinking as unknown as typeof fetch;
 import { aiApiKey$, aiBaseUrl$, aiLocalBaseUrl$, aiModel$, aiProvider$, qwenMtApiKey$, qwenMtBaseUrl$, qwenMtModel$ } from '$lib/data/store';
 import { QwenMtProvider } from '$lib/data/translation/qwen-mt-provider';
 import { tImmediate } from '$lib/i18n';
@@ -105,16 +116,16 @@ export function localTranslationBaseUrl(): string {
 }
 
 export async function checkLocalTranslationRuntime(): Promise<ProviderHealth> {
-  return new OllamaProvider({ baseUrl: localTranslationBaseUrl(), fetchImpl: workbenchFetch }).healthCheck();
+  return new OllamaProvider({ baseUrl: localTranslationBaseUrl(), fetchImpl: ollamaFetch }).healthCheck();
 }
 
 export async function listLocalTranslationModels(): Promise<ModelInfo[]> {
-  return new OllamaProvider({ baseUrl: localTranslationBaseUrl(), fetchImpl: workbenchFetch }).listModels();
+  return new OllamaProvider({ baseUrl: localTranslationBaseUrl(), fetchImpl: ollamaFetch }).listModels();
 }
 
 /** Provider for the draft pass, pointed at the configured local runtime. */
 export function createLocalTranslationProvider(): OllamaProvider {
-  return new OllamaProvider({ baseUrl: localTranslationBaseUrl(), fetchImpl: workbenchFetch });
+  return new OllamaProvider({ baseUrl: localTranslationBaseUrl(), fetchImpl: ollamaFetch });
 }
 
 const TRANSLATION_SCHEMA = {

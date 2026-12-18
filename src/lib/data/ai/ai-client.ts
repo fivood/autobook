@@ -224,6 +224,11 @@ export async function chatOnce(
         body: JSON.stringify({
           model: opts.model,
           stream: false,
+          // Thinking models (gemma4, qwen3.5) otherwise reason before every
+          // answer, and nothing here shows the reasoning: one OCR-correction
+          // paragraph on an RTX 3070 took 18.4 s with it, 1.2 s without, same
+          // fixes. Models without thinking ignore the field.
+          think: false,
           ...(req.jsonMode ? { format: 'json' } : {}),
           options: { temperature: 0, ...(req.contextTokens ? { num_ctx: req.contextTokens } : {}) },
           messages: [{ role: 'system', content: req.system }, ...req.messages]
@@ -266,6 +271,7 @@ async function* streamOllama(
       body: JSON.stringify({
         model: opts.model,
         stream: true,
+        think: false, // see chatOnce; here it is the silence before the first word
         ...(req.contextTokens ? { options: { num_ctx: req.contextTokens } } : {}),
         messages: [{ role: 'system', content: req.system }, ...req.messages]
       }),
