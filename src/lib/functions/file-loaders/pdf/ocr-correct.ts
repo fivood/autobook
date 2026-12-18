@@ -84,17 +84,23 @@ export function ocrPlainText(html: string): string {
   TEXT_LAYER_RE.lastIndex = 0;
   let layerMatch: RegExpExecArray | null;
   while ((layerMatch = TEXT_LAYER_RE.exec(html)) !== null) {
-    const lines: { text: string; top: number; size: number }[] = [];
+    const lines: { text: string; at: number; size: number; vertical: boolean }[] = [];
     SPAN_RE.lastIndex = 0;
     let spanMatch: RegExpExecArray | null;
     while ((spanMatch = SPAN_RE.exec(layerMatch[1] ?? '')) !== null) {
       const text = decodeEntities(spanMatch[2] ?? '');
       if (!text.trim()) continue;
-      const top = readPx(spanMatch[1], 'top');
+      // A vertical page's columns all start near the top: what puts two of
+      // them on one line is sharing a column, not a top.
+      const vertical = /writing-mode\s*:\s*vertical/.test(spanMatch[1]);
+      const at = readPx(spanMatch[1], vertical ? 'left' : 'top');
       const size = readPx(spanMatch[1], 'font-size');
       const last = lines[lines.length - 1];
-      if (last && Math.abs(top - last.top) < Math.max(size, last.size) / 2) last.text += text;
-      else lines.push({ text, top, size });
+      if (last && last.vertical === vertical && Math.abs(at - last.at) < Math.max(size, last.size) / 2) {
+        last.text += text;
+      } else {
+        lines.push({ text, at, size, vertical });
+      }
     }
     if (lines.length) pages.push(lines.map((l) => l.text.trim()).join('\n'));
   }
@@ -117,14 +123,15 @@ function readPx(style: string, prop: string): number {
  * spacing is recomputed from the same formula with the new count.
  */
 function restyleForText(style: string, text: string): string {
-  const width = readPx(style, 'width');
+  // A vertical column's length is its height.
+  const length = readPx(style, /writing-mode\s*:\s*vertical/.test(style) ? 'height' : 'width');
   const fontSize = readPx(style, 'font-size');
   const withoutSpacing = style.replace(/;?\s*letter-spacing\s*:\s*[^;]*/g, '');
-  if (!width || !fontSize) return withoutSpacing;
+  if (!length || !fontSize) return withoutSpacing;
 
   const charCount = [...text].length;
-  const naturalWidth = charCount * fontSize;
-  const extraSpacing = charCount > 1 ? Math.max(0, (width - naturalWidth) / (charCount - 1)) : 0;
+  const naturalLength = charCount * fontSize;
+  const extraSpacing = charCount > 1 ? Math.max(0, (length - naturalLength) / (charCount - 1)) : 0;
   return extraSpacing > 0.5
     ? `${withoutSpacing};letter-spacing:${extraSpacing.toFixed(2)}px`
     : withoutSpacing;

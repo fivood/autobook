@@ -41,6 +41,7 @@ import {
 } from './pdf-ocr';
 import { ocrPlainText } from './ocr-correct';
 import { dropPageFurniture } from './ocr-page-furniture';
+import { isVerticalLine, readingOrder } from './ocr-reading-order';
 
 export interface OcrProgress {
   page: number;
@@ -215,7 +216,7 @@ function itemsToTextLayer(items: OcrLineItem[]): TextLayerBuild {
   const textParts: string[] = [];
   let chars = 0;
 
-  for (const it of dropPageFurniture(items)) {
+  for (const it of readingOrder(dropPageFurniture(items))) {
     const text = it.text?.trim();
     if (!text) continue;
     if (!it.poly || it.poly.length < 3) continue;
@@ -240,18 +241,31 @@ function itemsToTextLayer(items: OcrLineItem[]): TextLayerBuild {
     const h = maxY - minY;
     if (w <= 0 || h <= 0) continue;
 
-    // For multi-character spans, set width to match the source bbox and
+    // For multi-character spans, set the length to match the source bbox and
     // use letter-spacing to fill it. Pure CJK lines have char width
     // ~= font-size already; this kicks in for mixed CJK+Latin where the
     // narrower Latin chars would otherwise pack to the left and leave
     // the selection drifting off the underlying ink.
+    //
+    // A column of vertical text is set vertically: laid out like a line, its
+    // 430px height became the font size and every column's selection box
+    // covered the whole spread. Its size comes from its length, not its
+    // width: Paddle pads a column's box to about twice the glyphs' width
+    // (古代神秘学院: 25px boxes, 11px glyphs), and sized by the box the text
+    // ran twice as long as the print. Centred in the box, like the print.
     const charCount = [...text].length;
-    const naturalWidth = charCount * h;
-    const extraSpacing = charCount > 1 ? Math.max(0, (w - naturalWidth) / (charCount - 1)) : 0;
+    const vertical = isVerticalLine(w, h, text);
+    const along = vertical ? h : w;
+    const size = vertical ? Math.min(w, h / charCount) : h;
+    const left = vertical ? (minX + (w - size) / 2).toFixed(2) : minX;
+    const extraSpacing = charCount > 1 ? Math.max(0, (along - charCount * size) / (charCount - 1)) : 0;
     const letterSpacingAttr = extraSpacing > 0.5 ? `;letter-spacing:${extraSpacing.toFixed(2)}px` : '';
+    const box = vertical
+      ? `height:${h}px;font-size:${size.toFixed(2)}px;writing-mode:vertical-rl`
+      : `width:${w}px;font-size:${h}px`;
 
     out.push(
-      `<span style="left:${minX}px;top:${minY}px;width:${w}px;font-size:${h}px;white-space:nowrap${letterSpacingAttr}">${escapeHtml(text)}</span>`
+      `<span style="left:${left}px;top:${minY}px;${box};white-space:nowrap${letterSpacingAttr}">${escapeHtml(text)}</span>`
     );
     chars += charCount;
     textParts.push(text);
