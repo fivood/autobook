@@ -1,19 +1,44 @@
 <script context="module" lang="ts">
+  import type { ReaderSection } from '$lib/functions/rebase-sections';
   // Survives /b unmount so navigating to /settings and back doesn't re-format the book.
   // Keyed on (bookId, viewMode, blurMode, lastBookmarkModified). Only the latest entry is kept
   // to avoid leaking object URLs from prior books.
-  const formattedBookCache = new Map<
-    string,
-    { htmlContent: string; styleSheet: string; language?: string }
-  >();
+  //
+  // We also own the lifecycle of the entry's blob object URLs: when an entry
+  // is evicted (via clear() or replaced), revoke its URLs here. Doing the
+  // revocation in `format-book-data-html.ts`'s observable teardown (the
+  // previous design) tore URLs down the moment the BookReader unmounted —
+  // which is also when /b → /settings → /b lands a cache hit pointing at
+  // dead URLs, so every <img> rendered as a broken-image icon
+  // (`naturalWidth: 0`).
+  interface FormattedBookEntry {
+    htmlContent: string;
+    styleSheet: string;
+    language?: string;
+    objectUrls: string[];
+    sections: ReaderSection[];
+  }
+  const formattedBookCache = new Map<string, FormattedBookEntry>();
+  function evictFormattedBookCache() {
+    for (const entry of formattedBookCache.values()) {
+      for (const url of entry.objectUrls) {
+        URL.revokeObjectURL(url);
+      }
+    }
+    formattedBookCache.clear();
+  }
 </script>
 
 <script lang="ts">
+  import { readerPosOfTextOffset } from '$lib/functions/rebase-sections';
+  import { manualBookmarkView, withManualBookmark } from '$lib/functions/manual-bookmark';
   import {
     auditTime,
+    BehaviorSubject,
     debounceTime,
     EMPTY,
     filter,
+    firstValueFrom,
     fromEvent,
     map,
     merge,
@@ -30,18 +55,20 @@
     timer
   } from 'rxjs';
   import {
-    extractText,
-    ttsIndexToCalculatorIndex
+    applyStartPosition,
+    indexOfPosition,
+    positionOfIndex,
+    resolvePlaybackStart
   } from '$lib/components/book-reader/auto-reader-shared';
+  import { TtsHighlighter } from '$lib/components/book-reader/tts-highlight';
   import { quintInOut } from 'svelte/easing';
   import { fly } from 'svelte/transition';
   import { browser } from '$app/environment';
   import { page } from '$app/stores';
   import { goto } from '$app/navigation';
-  import { faCloudBolt, faPause, faPlay, faSpinner } from '@fortawesome/free-solid-svg-icons';
+  import { faSpinner } from '@fortawesome/free-solid-svg-icons';
   import BookReader from '$lib/components/book-reader/book-reader.svelte';
-  import AutoScrollFab from '$lib/components/book-reader/auto-scroll-fab.svelte';
-  import AutoReaderFab from '$lib/components/book-reader/auto-reader-fab.svelte';
+  import PlaybackDock from '$lib/components/book-reader/playback-dock.svelte';
   import type {
     AutoReader,
     AutoScroller,
@@ -74,8 +101,6 @@
     pageColumns$,
     prioritizeReaderStyles$,
     secondDimensionMaxValue$,
-    showFooterChapterCharacterCounter$,
-    showFooterChapterPercentage$,
     textIndentation$,
     textMarginMode$,
     textMarginValue$,
@@ -86,7 +111,6 @@
     viewMode$,
     selectionToBookmarkEnabled$,
     lineHeight$,
-    syncTarget$,
     autoReplication$,
     skipKeyDownListener$,
     replicationSaveBehavior$,
@@ -99,7 +123,6 @@
     openTrackerOnCompletion$,
     addCharactersOnCompletion$,
     statisticsMergeMode$,
-    isOnline$,
     manualBookmark$,
     customThemes$,
     overwriteBookCompletion$,
@@ -107,65 +130,106 @@
     readingGoalsMergeMode$,
     pauseTrackerOnCustomPointChange$,
     hideSpoilerImageMode$,
-    showCharacterCounter$,
-    showPercentage$,
     enableVerticalFontKerning$,
     enableFontVPAL$,
     verticalTextOrientation$,
-    ttsAutoAdvanceSection$,
     ttsPositions$,
+    ttsStartStrategy$,
     ttsToggleRequest$,
     highlightSidebarOpen$
   } from '$lib/data/store';
   import BookCompletionConfetti from '$lib/components/book-reader/book-completion-confetti/book-completion-confetti.svelte';
   import BookReaderHeader from '$lib/components/book-reader/book-reader-header.svelte';
+  import { goBack } from '$lib/functions/back-nav';
+  import BookTextEditor from '$lib/components/book-reader/book-text-editor.svelte';
   import PdfOcrBanner from '$lib/components/book-reader/pdf-ocr-banner.svelte';
+  import OcrDoneBanner from '$lib/components/book-reader/ocr-done-banner.svelte';
+  import PdfPageContextMenu from '$lib/components/book-reader/pdf-page-context-menu.svelte';
+  import KeyboardShortcutsHelp from '$lib/components/book-reader/keyboard-shortcuts-help.svelte';
+  import BookImageZoom from '$lib/components/book-reader/book-image-zoom.svelte';
+  import WrFootnotePopup from '$lib/components/book-reader/wr-footnote-popup.svelte';
+  import ComicTranslateBanner from '$lib/components/book-reader/comic-translate-banner.svelte';
+  import ComicOverlay from '$lib/components/book-reader/comic-overlay.svelte';
   import { isScannedPdf } from '$lib/functions/file-loaders/pdf/pdf-ocr-runner';
-  import HighlightContextMenu from '$lib/components/book-reader/book-highlight/highlight-context-menu.svelte';
-  import HighlightMemoDialog from '$lib/components/book-reader/book-highlight/highlight-memo-dialog.svelte';
-  import HighlightSidebar from '$lib/components/book-reader/book-highlight/highlight-sidebar.svelte';
-  import AiReaderDrawer from '$lib/components/ai/ai-reader-drawer.svelte';
-  import DictPopup from '$lib/components/dict/dict-popup.svelte';
-  import { dictFolderPath$ } from '$lib/data/store';
-  import { scanDictFolder, loadedDicts$ } from '$lib/data/dict/dict-manager';
+  import { hasCorrectableText } from '$lib/functions/file-loaders/pdf/ocr-correct-job';
+  import { hasIndexableText, isComicBook } from '$lib/data/ai/has-indexable-text';
+  import ReaderFooter from '$lib/components/book-reader/reader-footer.svelte';
+  import TapEdgeFlip from '$lib/components/book-reader/tap-edge-flip.svelte';
+  import ReaderHighlights from '$lib/components/book-reader/book-highlight/reader-highlights.svelte';
+  // Lazy-load the AI drawer module on first open. ~300 lines of Svelte
+  // template + downstream markdown/highlight deps; users who never open
+  // the AI panel never pay the parse cost on cold start.
+  import type AiReaderDrawerComponent from '$lib/components/ai/ai-reader-drawer.svelte';
+  let AiReaderDrawer: typeof AiReaderDrawerComponent | null = null;
+  async function loadAiDrawer() {
+    if (!AiReaderDrawer) {
+      AiReaderDrawer = (await import('$lib/components/ai/ai-reader-drawer.svelte')).default;
+    }
+  }
+  // Same lazy-load reasoning as the AI drawer: the TTS panel drags in the
+  // preset catalogue and the kokoro/edge voice tables, none of which a reader
+  // who never opens settings should parse on cold start.
+  import type ReaderSettingsDrawerComponent from '$lib/components/book-reader/reader-settings-drawer.svelte';
+  let ReaderSettingsDrawer: typeof ReaderSettingsDrawerComponent | null = null;
+  async function loadReaderSettingsDrawer() {
+    if (!ReaderSettingsDrawer) {
+      ReaderSettingsDrawer = (
+        await import('$lib/components/book-reader/reader-settings-drawer.svelte')
+      ).default;
+    }
+  }
   import {
     highlights$ as hlStore$,
     initHighlightManager,
-    disposeHighlightManager,
-    addHighlight as addHl,
-    updateHighlight as updateHl,
-    removeHighlight as removeHl
+    disposeHighlightManager
   } from '$lib/components/book-reader/book-highlight/highlight-manager';
-  import {
-    rangeToOffsets,
-    renderHighlights,
-    scrollToHighlight,
-    getHighlightIdFromElement
-  } from '$lib/components/book-reader/book-highlight/highlight-renderer';
-  import type { BooksDbHighlight, HighlightColor } from '$lib/data/database/books-db/versions/books-db';
+  import { renderHighlights } from '$lib/components/book-reader/book-highlight/highlight-renderer';
+  import type { BooksDbHighlight } from '$lib/data/database/books-db/versions/books-db';
   import {
     readerImageGalleryPictures$,
     toggleImageGalleryPictureSpoiler$,
     updateImageGalleryPictureSpoilers$
   } from '$lib/components/book-reader/book-reader-image-gallery/book-reader-image-gallery';
-  import BookReaderImageGallery from '$lib/components/book-reader/book-reader-image-gallery/book-reader-image-gallery.svelte';
+  import type BookReaderImageGalleryComponent from '$lib/components/book-reader/book-reader-image-gallery/book-reader-image-gallery.svelte';
+  let BookReaderImageGallery: typeof BookReaderImageGalleryComponent | null = null;
+  async function loadImageGallery() {
+    if (!BookReaderImageGallery) {
+      BookReaderImageGallery = (
+        await import('$lib/components/book-reader/book-reader-image-gallery/book-reader-image-gallery.svelte')
+      ).default;
+    }
+  }
   import {
     getDefaultStatistic,
     isTrackerMenuOpen$,
     isTrackerPaused$
   } from '$lib/components/book-reader/book-reading-tracker/book-reading-tracker';
-  import BookReadingTracker from '$lib/components/book-reader/book-reading-tracker/book-reading-tracker.svelte';
+  // 874 lines of template + stats logic — the heaviest single component
+  // gated behind the statistics-enabled toggle. We still want to load it
+  // as soon as a stats-tracked book is opened, but doing it asynchronously
+  // means initial parse / hydration of the page doesn't block on it.
+  import type BookReadingTrackerComponent from '$lib/components/book-reader/book-reading-tracker/book-reading-tracker.svelte';
+  let BookReadingTracker: typeof BookReadingTrackerComponent | null = null;
+  async function loadReadingTracker() {
+    if (!BookReadingTracker) {
+      BookReadingTracker = (
+        await import('$lib/components/book-reader/book-reading-tracker/book-reading-tracker.svelte')
+      ).default;
+    }
+  }
   import {
     getChapterData,
     nextChapter$,
     sectionList$,
     sectionProgress$,
-    tocIsOpen$,
-    type SectionWithProgress
+    tocIsOpen$
   } from '$lib/components/book-reader/book-toc/book-toc';
   import BookToc from '$lib/components/book-reader/book-toc/book-toc.svelte';
   import ConfirmDialog from '$lib/components/confirm-dialog.svelte';
   import NumberDialog from '$lib/components/number-dialog.svelte';
+  import BookSearchDialog from '$lib/components/book-reader/book-search-dialog.svelte';
+  import { extractQuoteBlocks } from '$lib/functions/random-quote-loader';
+  import type { QuoteBlock } from '$lib/functions/random-quote';
   import { mergeEntries } from '$lib/components/merged-header-icon/merged-entries';
   import { preFilteredTitlesForStatistics$ } from '$lib/components/statistics/statistics-types';
   import {
@@ -192,7 +256,22 @@
   import { availableThemes } from '$lib/data/theme-option';
   import { ViewMode } from '$lib/data/view-mode';
   import loadBookData from '$lib/functions/book-data-loader/load-book-data';
+  import { elementForCharIndex } from '$lib/components/book-reader/char-index-locator';
+  import type { ReadingPaces } from '$lib/components/book-reader/finish-estimate';
+  import {
+    addPlaybackCharacters,
+    setPlaybackMode
+  } from '$lib/components/book-reader/playback-progress';
+  import { detectLanguage } from '$lib/functions/file-loaders/detect-language';
+  import { ttsIndexToCalculatorIndex } from '$lib/components/book-reader/tts-calculator-index';
+  import { getEditableTextFormat } from '$lib/functions/file-loaders/text-source';
+  import {
+    STAGE_LABELS,
+    type LoadProgress
+  } from '$lib/functions/book-data-loader/load-progress';
+  import { Subject } from 'rxjs';
   import { formatPageTitle } from '$lib/functions/format-page-title';
+  import { attachReaderZoom } from '$lib/functions/reader-zoom';
   import { iffBrowser } from '$lib/functions/rxjs/iff-browser';
   import {
     AutoReplicationType,
@@ -203,7 +282,6 @@
   import { reduceToEmptyString } from '$lib/functions/rxjs/reduce-to-empty-string';
   import { takeWhenBrowser } from '$lib/functions/rxjs/take-when-browser';
   import { tapDom } from '$lib/functions/rxjs/tap-dom';
-  import { multiClickHandler } from '$lib/functions/multi-click-handler';
   import {
     executeReplicate$,
     type ReplicationContext
@@ -212,12 +290,12 @@
   import { clickOutside } from '$lib/functions/use-click-outside';
   import {
     convertRemToPixels,
-    dummyFn,
+    activateOnKeyup,
     isMobile$,
-    limitToRange,
-    getWeightedAverage
+    limitToRange
   } from '$lib/functions/utils';
   import { onKeydownReader } from './on-keydown-reader';
+  import { isTypingTarget } from '$lib/functions/is-typing-target';
   import { onDestroy, onMount, tick } from 'svelte';
   import Fa from 'svelte-fa';
   import {
@@ -227,17 +305,15 @@
     getReferencePoints,
     pulseElement
   } from '$lib/functions/range-util';
+  import { t, tImmediate } from '$lib/i18n';
 
   let showSpinner = true;
-
-  $: if (browser) {
-    // eslint-disable-next-line no-console
-    console.log('[showSpinner] reactive value:', showSpinner);
-  }
+  let loadProgress: LoadProgress = { stage: 'idle', pct: 0 };
+  const loadProgress$ = new Subject<LoadProgress>();
+  loadProgress$.subscribe((p) => (loadProgress = p));
   let showHeader = false;
   let headerEnterTimer: ReturnType<typeof setTimeout> | undefined;
   let isBookmarkScreen = false;
-  let showFooter = true;
   let exploredCharCount = 0;
   let bookCharCount = 0;
   let autoScroller: AutoScroller | undefined;
@@ -265,9 +341,24 @@
   let storedExploredCharacter = 0;
   let hasBookmarkData = false;
   let blockDataUpdates = false;
-  let trackerElm: BookReadingTracker;
+  let trackerElm: BookReadingTrackerComponent;
+  let readingPaces: ReadingPaces | undefined;
+  // Kick off the lazy tracker load as soon as the reader confirms stats
+  // tracking is enabled. Page hydration finishes first; the tracker arrives
+  // a tick later without blocking initial render.
+  $: if (browser && $statisticsEnabled$ && !BookReadingTracker) {
+    loadReadingTracker();
+  }
   let showTrackerIcon = false;
   let wasTrackerPaused = true;
+  /**
+   * The reader deliberately switched tracking off during this session.
+   *
+   * `wasTrackerPaused` cannot answer that: it starts `true` simply because
+   * nothing has started the tracker yet, so treating it as a decision would
+   * block playback from ever starting the clock.
+   */
+  let userPausedTracking = false;
   let frozenPosition = -1;
   let skipFirstFreezeChange = false;
   let bookCompleted = false;
@@ -275,22 +366,35 @@
   let confettiMaxRuns = 0;
   let showReaderImageGallery = false;
   let dismissDialogs = true;
-  let hlMenuVisible = false;
-  let hlMenuX = 0;
-  let hlMenuY = 0;
-  let hlMenuMode: 'create' | 'edit' = 'create';
-  let hlEditTarget: BooksDbHighlight | undefined;
-  let hlMemoDialogOpen = false;
-  let hlMemoText = '';
-  let hlMemoSelectedText = '';
-  let hlMemoTags: string[] = [];
   let aiDrawerOpen = false;
+  let aiInitialInput = '';
+  let settingsDrawerOpen = false;
+  /** Set when a comic translation job with renderable output is found — the
+   * overlay shows it, so the "open translation workbench" banner would be
+   * redundant. */
+  let comicHasTranslation = false;
+  // The OCR / translate banners float over the page, so while one is up the
+  // reader gives up the strip down to its bottom edge — the same path as a
+  // window resize. Floating alone they covered the top of page 1 (a comic's
+  // title, a scan's first lines). Horizontal continuous keeps its height: it
+  // just starts lower and scrolls on; vertical text's height is its line length.
+  // borderBoxSize, not offsetHeight: Svelte 4 measures offsetHeight with an
+  // injected about:blank iframe; this one uses a ResizeObserver.
+  let bannerStackSize: readonly ResizeObserverSize[] | undefined;
+  $: bannerStackHeight = bannerStackSize?.[0]?.blockSize ?? 0;
+  /** `.reader-banners`' top, below the 2.5rem header slot. */
+  const BANNER_TOP_REM = 3.1;
+  $: bannerReserve = bannerStackHeight
+    ? Math.round(bannerStackHeight + convertRemToPixels(window, BANNER_TOP_REM + 0.5 - 2))
+    : 0;
+  let bookTextEditor: BookTextEditor | undefined;
   let dictPopupOpen = false;
-  let dictPopupWord = '';
-  let dictPopupX = 0;
-  let dictPopupY = 0;
-  let hlPendingColor: HighlightColor = 'yellow';
-  let hlPendingRange: Range | undefined;
+  // The lookup card's backdrop eats clicks, but shortcuts still open these
+  // panels behind it — the card then hung over the full-screen gallery.
+  // Edge-triggered: a lookup made while a panel is already up stays open.
+  $: otherPanelOpen =
+    showReaderImageGallery || settingsDrawerOpen || aiDrawerOpen || $highlightSidebarOpen$ || $tocIsOpen$;
+  $: if (otherPanelOpen) dictPopupOpen = false;
   let syncedResolver: () => void;
 
   const syncedPromise = new Promise<void>((resolver) => {
@@ -312,12 +416,11 @@
 
   const rawBookData$ = bookId$.pipe(
     switchMap((id) => {
+      loadProgress$.next({ stage: 'db-fetch', pct: 5 });
       const loadPromise = (async () => {
         let bookData: BooksDbBookData | undefined;
 
         try {
-          // eslint-disable-next-line no-console
-          console.log('[loadBook] start', id);
           localStorageHandler = getStorageHandler(
           window,
           StorageKey.BROWSER,
@@ -330,15 +433,15 @@
         );
 
         localStorageHandler.startContext({ id, title: '' });
-        // eslint-disable-next-line no-console
-        console.log('[loadBook] before getBook');
         bookData = await localStorageHandler.getBook();
-        // eslint-disable-next-line no-console
-        console.log('[loadBook] after getBook', bookData?.title, bookData?.storageSource, !!bookData?.elementHtml);
 
         if (!bookData) {
           return bookData;
         }
+        // Baseline for the storage-pull stage; the external disk extraction
+        // (saveExternalLastRead → storageHandler.getBook) advances this from
+        // 10% onward via its onProgress callback.
+        loadProgress$.next({ stage: 'storage-pull', pct: 10 });
 
         const currentContext = {
           id: bookData.id,
@@ -349,58 +452,59 @@
         localStorageHandler.startContext(currentContext);
 
         if (bookData.storageSource) {
-          // eslint-disable-next-line no-console
-          console.log('[loadBook] before getStorageHandlerByName', bookData.storageSource);
           externalStorageHandler = await getStorageHandlerByName(bookData.storageSource, true);
-          // eslint-disable-next-line no-console
-          console.log('[loadBook] after getStorageHandlerByName');
-        } else if ($autoReplication$ !== AutoReplicationType.Off) {
-          // eslint-disable-next-line no-console
-          console.log('[loadBook] before getStorageHandlerByName syncTarget', $syncTarget$);
-          externalStorageHandler = await getStorageHandlerByName($syncTarget$);
-          // eslint-disable-next-line no-console
-          console.log('[loadBook] after getStorageHandlerByName syncTarget');
+        } else if ($autoReplication$ !== AutoReplicationType.Off && isTauri()) {
+          externalStorageHandler = await getStorageHandlerByName(
+            InternalStorageSources.INTERNAL_TAURI_FS
+          );
         }
 
         bookData.lastBookOpen = new Date().getTime();
 
-        // eslint-disable-next-line no-console
-        console.log('[loadBook] before updateLastRead (browser)');
         await localStorageHandler.updateLastRead(bookData);
-        // eslint-disable-next-line no-console
-        console.log('[loadBook] after updateLastRead (browser)');
 
-        // eslint-disable-next-line no-console
-        console.log('[loadBook] before syncDownData');
         await syncDownData(externalStorageHandler, currentContext);
-        // eslint-disable-next-line no-console
-        console.log('[loadBook] after syncDownData');
 
         if (!$statisticsEnabled$) {
-          // eslint-disable-next-line no-console
-          console.log('[loadBook] before setFirstBookRead');
           const wasNew = (
             await database.setFirstBookRead(currentContext.title, $startDayHoursForTracker$)
           )[1];
-          // eslint-disable-next-line no-console
-          console.log('[loadBook] after setFirstBookRead', wasNew);
 
           if (wasNew) {
             scheduleReplication(StorageDataType.STATISTICS);
           }
         }
 
-        // eslint-disable-next-line no-console
-        console.log('[loadBook] before saveExternalLastRead');
-        bookData = await saveExternalLastRead(externalStorageHandler, bookData);
-        // eslint-disable-next-line no-console
-        console.log('[loadBook] after saveExternalLastRead', !!bookData?.elementHtml);
+        let lastPullUpdate = 0;
+        let lastPullPct = 10;
+        bookData = await saveExternalLastRead(externalStorageHandler, bookData, (done, total) => {
+          // Map the disk extraction progress into the reader's storage-pull
+          // stage (10% → 50%): the external pull is the slow step for big
+          // books, and without this it sits frozen on 10% for tens of seconds.
+          // A fast 100MB zip can fire hundreds of per-entry callbacks in a
+          // blink — throttle to ~150ms so the bar visibly advances, and force
+          // the final 50% so the stage doesn't stall just under the boundary.
+          const pct = 10 + Math.round((done / Math.max(1, total)) * 40);
+          const now = Date.now();
+          if (pct === 50 || now - lastPullUpdate > 150) {
+            lastPullUpdate = now;
+            lastPullPct = pct;
+            loadProgress$.next({ stage: 'storage-pull', pct });
+          } else if (pct > lastPullPct) {
+            lastPullPct = pct;
+          }
+        });
+        if (lastPullPct < 50) {
+          loadProgress$.next({ stage: 'storage-pull', pct: 50 });
+        }
 
+        // The detected fallback is applied reactively below — at this point
+        // the content is not rendered yet, so there is nothing to detect from.
         if (bookData.language) {
           document.documentElement.lang = bookData.language;
         }
       } catch (error: any) {
-        const message = `Error loading book: ${error.message}`;
+        const message = tImmediate('errors.loadBook', { detail: error.message });
 
         logger.warn(message);
 
@@ -408,20 +512,16 @@
           {
             component: MessageDialog,
             props: {
-              title: '加载错误',
+              title: tImmediate('errors.loadTitle'),
               message
             }
           }
         ]);
         return undefined;
       } finally {
-        // eslint-disable-next-line no-console
-        console.log('[loadBook] finally running, showSpinner -> false');
         syncedResolver();
 
         showSpinner = false;
-        // eslint-disable-next-line no-console
-        console.log('[loadBook] showSpinner after assignment:', showSpinner);
       }
 
       if (externalStorageHandler) {
@@ -433,18 +533,16 @@
           $readingGoalsMergeMode$,
           $cacheStorageData$,
           false,
-          bookData.storageSource || $syncTarget$
+          bookData.storageSource || InternalStorageSources.INTERNAL_TAURI_FS
         );
       }
 
-        // eslint-disable-next-line no-console
-        console.log('[loadBook] before return', !!bookData?.elementHtml);
         return bookData;
       })();
 
       const timeoutPromise = new Promise<never>((_, reject) => {
         setTimeout(
-          () => reject(new Error('书籍加载超时（60秒），请检查控制台 [loadBook] 日志定位卡住的步骤')),
+          () => reject(new Error(tImmediate('errors.loadTimeout'))),
           60000
         );
       });
@@ -457,7 +555,7 @@
           {
             component: MessageDialog,
             props: {
-              title: '加载超时',
+              title: tImmediate('errors.loadTimeoutTitle'),
               message: error.message
             }
           }
@@ -478,47 +576,90 @@
     reduceToEmptyString()
   );
 
+  // `/b?pos=N` (the library's random-quote card) opens at character N instead
+  // of the saved bookmark. It only stands in for the bookmark during the
+  // initial scroll; whatever gets saved afterwards (auto-bookmark, manual) is
+  // the real reading position as usual. Dropped from the URL once read so a
+  // reload resumes from the saved bookmark.
+  let pendingOpenPos = browser
+    ? Number(new URL(window.location.href).searchParams.get('pos') ?? NaN)
+    : NaN;
+
+  /** The formatted book once it exists, for placing a highlight jump. */
+  const formattedHtml$ = new BehaviorSubject<{ id: number; html: string } | undefined>(undefined);
+
   const initBookmarkData$ = rawBookData$.pipe(
     tap((rawBookData) => {
       if (!rawBookData) return;
+      if (Number.isFinite(pendingOpenPos) && pendingOpenPos >= 0) {
+        bookmarkData = Promise.resolve({
+          dataId: rawBookData.id,
+          exploredCharCount: pendingOpenPos,
+          progress: 0,
+          lastBookmarkModified: 0
+        });
+        pendingOpenPos = NaN;
+        const url = new URL(window.location.href);
+        url.searchParams.delete('pos');
+        window.history.replaceState({}, '', url.toString());
+        return;
+      }
       bookmarkData = database.getBookmark(rawBookData.id);
+      if (pendingScrollHlId) {
+        // Open at the highlight (the notebook's 跳转), falling back to the
+        // saved position if it can't be placed.
+        const hlId = pendingScrollHlId;
+        const saved = bookmarkData;
+        bookmarkData = Promise.all([
+          firstValueFrom(formattedHtml$.pipe(filter((f) => f?.id === rawBookData.id))),
+          database.getHighlights(rawBookData.id)
+        ]).then(([formatted, hls]) => {
+          const hl = hls.find((h) => h.id === hlId);
+          const root = new DOMParser().parseFromString(formatted!.html, 'text/html').body;
+          const pos = hl && readerPosOfTextOffset(root, hl.startOffset);
+          if (pos === undefined) return saved;
+          return { dataId: rawBookData.id, exploredCharCount: pos, progress: 0, lastBookmarkModified: 0 };
+        });
+        const url = new URL(window.location.href);
+        url.searchParams.delete('hl');
+        window.history.replaceState({}, '', url.toString());
+      }
     }),
     reduceToEmptyString()
   );
 
   const bookData$ = rawBookData$.pipe(
     switchMap((rawBookData) => {
-      // eslint-disable-next-line no-console
-      console.log('[bookData$] received rawBookData', !!rawBookData?.elementHtml);
       if (!rawBookData) return EMPTY;
 
-      sectionList$.next(rawBookData.sections || []);
       initHighlightManager(database, rawBookData.id, rawBookData.title);
 
       const isPaginated = $viewMode$ === ViewMode.Paginated;
       const cacheKey = `${rawBookData.id}|${isPaginated ? 'p' : 'c'}|${$hideSpoilerImageMode$}|${rawBookData.lastBookModified || 0}`;
       const cached = formattedBookCache.get(cacheKey);
       if (cached) {
-        // eslint-disable-next-line no-console
-        console.log('[bookData$] returning cached');
+        sectionList$.next(cached.sections);
+        formattedHtml$.next({ id: rawBookData.id, html: cached.htmlContent });
         return of(cached);
       }
 
-      // eslint-disable-next-line no-console
-      console.log('[bookData$] before loadBookData');
       return loadBookData(
         rawBookData,
         '.book-content',
         document,
         isPaginated,
-        $hideSpoilerImageMode$
+        $hideSpoilerImageMode$,
+        loadProgress$
       ).pipe(
         tap((data) => {
-          // eslint-disable-next-line no-console
-          console.log('[bookData$] after loadBookData', !!data?.htmlContent);
-          // Keep only last entry; freeing the prior URLs is risky since other refs may exist.
-          formattedBookCache.clear();
+          formattedHtml$.next({ id: rawBookData.id, html: data.htmlContent });
+          // Only keep the latest entry. evictFormattedBookCache revokes
+          // the prior entry's blob URLs as it clears — safe now because
+          // formatBookDataHtml hands URL ownership to this cache instead
+          // of revoking them on observable teardown.
+          evictFormattedBookCache();
           formattedBookCache.set(cacheKey, data);
+          sectionList$.next(data.sections);
         })
       );
     }),
@@ -648,7 +789,6 @@
   let pendingScrollHlId = browser
     ? Number(new URL(window.location.href).searchParams.get('hl')) || 0
     : 0;
-  let pendingSectionAdjusted = false;
 
   function scheduleHighlightRender(highlights: BooksDbHighlight[]) {
     cancelAnimationFrame(hlRafId);
@@ -656,36 +796,14 @@
       const el = getBookContentEl();
       if (el) {
         renderHighlights(el, highlights);
+        // Positioning is the bookmark restore's job (see initBookmarkData$);
+        // this only points the eye at it once the marks exist.
         if (pendingScrollHlId) {
-          const target = highlights.find((h) => h.id === pendingScrollHlId);
-          if (target) {
-            const mark = el.querySelector(`mark[data-hl-id="${pendingScrollHlId}"]`);
-            if (mark) {
-              scrollToHighlight(el, target);
-              pendingScrollHlId = 0;
-              pendingSectionAdjusted = false;
-              const url = new URL(window.location.href);
-              url.searchParams.delete('hl');
-              window.history.replaceState({}, '', url.toString());
-            } else if (
-              !pendingSectionAdjusted &&
-              $viewMode$ === ViewMode.Paginated &&
-              $sectionData$ &&
-              $sectionData$.length
-            ) {
-              const secStarts = $sectionData$.map((s) => s.startCharacter ?? 0);
-              let idx = 0;
-              for (let i = secStarts.length - 1; i >= 0; i--) {
-                if (target.startOffset >= secStarts[i]) {
-                  idx = i;
-                  break;
-                }
-              }
-              if (idx !== currentSectionIndex) {
-                currentSectionIndex = idx;
-              }
-              pendingSectionAdjusted = true;
-            }
+          const marks = el.querySelectorAll(`mark[data-hl-id="${pendingScrollHlId}"]`);
+          if (marks.length) {
+            pendingScrollHlId = 0;
+            marks.forEach((m) => m.classList.add('hl-flash'));
+            setTimeout(() => marks.forEach((m) => m.classList.remove('hl-flash')), 2400);
           }
         }
       } else {
@@ -694,20 +812,43 @@
     });
   }
 
+  // Also re-run on the paginated reader's contentChange (forwarded only from
+  // it): each section load replaces the DOM and drops the marks.
   $: scheduleHighlightRender($hlStore$);
 
-  $: if ($highlightSidebarOpen$) {
+  /**
+   * Stop playback for something that may move the reader elsewhere.
+   *
+   * A paused typewriter keeps everything past its frontier hidden, so landing
+   * past it showed a blank page. The stop still records the cursor first, so
+   * closing the TOC without going anywhere resumes exactly as before — the
+   * start rule re-hides from the cursor while it is on screen.
+   */
+  function stopPlaybackForJump() {
     autoScroller?.off();
     autoReader?.off();
+    autoScroller?.markContentChanged?.();
   }
 
-  $: if ($tocIsOpen$) {
-    autoScroller?.off();
-    autoReader?.off();
-  }
+  $: if ($highlightSidebarOpen$) stopPlaybackForJump();
+
+  $: if ($tocIsOpen$) stopPlaybackForJump();
+
+  // Throttle the explored-char PAGE_CHANGE dispatch. exploredCharCount is
+  // bumped per-character during typewriter/scroll, and a synchronous
+  // CustomEvent per change allocates + fans out to every fromEvent(PAGE_CHANGE)
+  // subscriber (~60/s). No consumer reads the event's detail — they all treat
+  // it as a "position changed" signal with their own debounce/throttle — so
+  // emitting at most once per 150ms is safe.
+  const exploredPageChange$ = new Subject<number>();
+  exploredPageChange$.pipe(debounceTime(150)).subscribe((explored) => {
+    document.dispatchEvent(
+      new CustomEvent(PAGE_CHANGE, { detail: { exploredCharCount: explored } })
+    );
+  });
 
   $: if (browser && bookCharCount) {
-    document.dispatchEvent(new CustomEvent(PAGE_CHANGE, { detail: { exploredCharCount } }));
+    exploredPageChange$.next(exploredCharCount);
   }
 
   $: if (browser) {
@@ -738,43 +879,90 @@
 
   $: isPaginated = $viewMode$ === ViewMode.Paginated;
 
+  /** Image books (PDF / CBZ page images) zoom by scaling the page image, text
+   *  books by font size. One flag drives both the zoom widget and Ctrl+wheel so
+   *  the two can't disagree about which a book is. */
+  $: imageZoomMode =
+    !!$rawBookData$ &&
+    !isPaginated &&
+    /pdf-page-img|cbz-img/.test($rawBookData$.elementHtml || '');
+
   // --- TTS position memory ---
   let currentSectionIndex = 0;
   let sectionStartCharCount = 0;
-  let lastTtsSaveTime = 0;
-  let ttsExtractedText = '';
-  let ttsExtractedTextSection = -1;
+  const ttsHighlighter = new TtsHighlighter();
+
+  /**
+   * The language the reader actually works with.
+   *
+   * `bookData.language` is empty for everything imported before the loaders
+   * started keeping it — and, until this release, for every book stored on the
+   * filesystem, because the field was simply missing from the list of things
+   * written into `bookdata_*.zip`. An empty language means the TTS engine keeps
+   * its `zh-CN` default and picks the Chinese voice slot, which is how an
+   * English book ends up read aloud with every number in Chinese.
+   *
+   * Guessing from the rendered text costs one scan of the first 2000
+   * characters and needs no re-import, so an existing library is fixed the
+   * next time each book is opened.
+   */
+  $: effectiveLanguage =
+    $bookData$?.language ||
+    ($rawBookData$?.elementHtml ? detectLanguage(stripTags($rawBookData$.elementHtml)) : undefined);
+
+  /**
+   * Books whose unit of reading is a page, not a character: scanned PDFs and
+   * comics. The tracker counts pages dwelt on for these, which is the only
+   * meaningful measure when the content is images.
+   *
+   * Comics were excluded by a `pdf-page-` prefix check even though cbz/cbr
+   * number their sections `cbz-page-N`, so a comic got neither a sensible
+   * character count nor a page count.
+   */
+  function isPagedBook(data: { sections?: { reference?: string }[] } | undefined): boolean {
+    const ref = data?.sections?.[0]?.reference || '';
+    return ref.startsWith('pdf-page-') || ref.startsWith('cbz-page-');
+  }
+
+  /** Enough to keep tag names out of the Latin-letter count. */
+  function stripTags(html: string): string {
+    return html.slice(0, 20000).replace(/<[^>]*>/g, ' ');
+  }
+
+  $: if (browser && effectiveLanguage) {
+    document.documentElement.lang = effectiveLanguage;
+  }
 
   $: ttsSeekCharCount = Math.max(0, exploredCharCount - sectionStartCharCount);
 
-  $: ttsResumePosition = (() => {
+  /**
+   * Where playback last stopped — the voice's sentence or the typewriter's
+   * frontier — as an extractText() index into the reader's content. Both
+   * engines start from it while it is still on screen (resolvePlaybackStart).
+   *
+   * Persisted per book, so a reopened book carries on from the same sentence.
+   * The view mode is part of it: continuous indexes the whole book, paginated
+   * one section. A function, not a `$:`, because a stop and the start right
+   * after it run in the same tick.
+   */
+  function playbackCursor(): number | undefined {
     const id = getBookIdSync();
-    if (!id) return undefined;
-    const saved = $ttsPositions$[String(id)];
-    if (!saved) return undefined;
-    if (saved.section !== currentSectionIndex) return undefined;
-    // Only resume when the visible position is where the user left off —
-    // an intentional jump elsewhere should start TTS from the new spot.
-    if (Math.abs(saved.explored - exploredCharCount) > 30) return undefined;
-    return { para: saved.para, offset: saved.offset };
-  })();
+    const saved = id ? $ttsPositions$[String(id)] : undefined;
+    if (!saved || typeof saved.index !== 'number') return undefined;
+    if (saved.section !== currentSectionIndex || saved.paginated !== isPaginated) return undefined;
+    return saved.index;
+  }
 
-  function persistTtsPosition() {
+  function rememberPlaybackCursor(index: number | null | undefined) {
     const id = getBookIdSync();
-    if (!id || !autoReader) return;
-    const { para, offset } = autoReader.getPosition();
+    if (!id || index == null) return;
     $ttsPositions$ = {
       ...$ttsPositions$,
-      [String(id)]: {
-        section: currentSectionIndex,
-        para,
-        offset,
-        explored: exploredCharCount
-      }
+      [String(id)]: { section: currentSectionIndex, index, paginated: isPaginated }
     };
   }
 
-  function clearTtsPosition() {
+  function forgetPlaybackCursor() {
     const id = getBookIdSync();
     if (!id) return;
     const next = { ...$ttsPositions$ };
@@ -786,35 +974,185 @@
   /** When >=0, TTS hit a section end and we're waiting for currentSectionIndex
    * to reach this value before re-preparing + resuming reading. */
   let ttsAwaitingSection = -1;
+  /** Chapter the voice finished a section in — paginated 章止 stops at the
+   *  section boundary that opens a new one. */
+  let ttsChapterAtSectionEnd = -1;
+  /** Text-less sections skipped in a row by auto-continue; see onEnd. */
+  let ttsEmptySkips = 0;
+  const TTS_MAX_EMPTY_SKIPS = 8;
+  /** on() called by auto-continue rather than by the user. */
+  let ttsAutoResuming = false;
+  let ttsSpokeInRun = false;
 
-  $: if (autoReader && autoReader !== ttsWiredReader && isPaginated && browser) {
+  // Outside the `$:` block that calls it: assigning ttsAutoResuming in there
+  // makes Svelte see a reactive cycle through autoReader.
+  function resumeTtsAfterAdvance() {
+    ttsAutoResuming = true;
+    try {
+      autoReader?.on();
+    } finally {
+      ttsAutoResuming = false;
+    }
+  }
+
+  /**
+   * Playback handover between the typewriter and the voice, through the one
+   * playback cursor: each engine records where it stopped, and either one
+   * starts from there while it is on screen.
+   *
+   * Only a genuine stop counts. Starting the voice turns the typewriter off as
+   * a side effect (and runs revealAll() first, so its frontier is at the end
+   * of the section by then) — recording that would point the cursor at the
+   * wrong place. Hence the `!other.isRunning` guard, and the latches: both
+   * subjects are BehaviorSubjects that replay their current value to a new
+   * subscriber, so without one the initial `false` reads as a stop that never
+   * happened — which is how a reload used to overwrite the saved position
+   * with the first sentence of the book.
+   */
+  let ttsWasOn = false;
+  let scrollerWasOn = false;
+  let scrollerWiredHandoff: AutoScroller | undefined;
+
+  $: if (autoScroller && autoScroller !== scrollerWiredHandoff && browser) {
+    scrollerWiredHandoff = autoScroller;
+    const scroller = autoScroller;
+    scroller.wasAutoScrollerEnabled$.subscribe((on) => {
+      const started = !scrollerWasOn && on;
+      const paused = scrollerWasOn && !on;
+      scrollerWasOn = on;
+      if (started) {
+        // Exclusive in this direction too. Only starting the voice used to stop
+        // the typewriter, so pressing play on the typewriter mid-sentence left
+        // the voice reading text the typewriter had just hidden. Its stop
+        // records the sentence as the cursor.
+        if (autoReader?.wasReaderEnabled$.getValue()) autoReader.off();
+        // Every start passes through here, FAB or Space, and before the
+        // typewriter resolves its own start — so this is where it gets the
+        // same start rule as the voice. Exact index, no sentence snap: the
+        // frontier it stopped at is a character, and re-typing half a sentence
+        // is not a resume.
+        const start = resolvePlaybackStart($ttsStartStrategy$, playbackCursor());
+        const position = start && positionOfIndex(start.index);
+        if (position) scroller.revealFromPositionLater?.(position.node, position.offset);
+        // From the screen: drop whatever an earlier run left hidden, so the
+        // typewriter re-walks from what the reader is looking at.
+        else scroller.markContentChanged?.();
+        return;
+      }
+      if (!paused || autoReader?.wasReaderEnabled$.getValue()) return;
+      const position = scroller.frontierPosition?.();
+      if (position) rememberPlaybackCursor(indexOfPosition(position.node, position.offset));
+    });
+  }
+
+  $: if (autoReader && autoReader !== ttsWiredReader && browser) {
     ttsWiredReader = autoReader;
     autoReader.onBoundary = (charIndex) => {
-      // Auto-page-flip: whatever the TTS engine is about to speak should be
-      // on-screen. charIndex is a section-local offset into extractText()'s
-      // raw string (counts whitespace, punctuation, …). The paginated
-      // calculator uses getCharacterCount() which strips those — translate
-      // before handing it over so we don't drift off the section end.
-      if (typeof charIndex === 'number') {
-        const el = document.querySelector('.book-content') as HTMLElement | null;
-        let calcLocal = charIndex;
-        if (el) {
-          if (ttsExtractedTextSection !== currentSectionIndex) {
-            ttsExtractedText = extractText(el);
-            ttsExtractedTextSection = currentSectionIndex;
-          }
-          calcLocal = ttsIndexToCalculatorIndex(ttsExtractedText, charIndex);
+      // Update the current-sentence visual highlight (CSS Custom Highlight
+      // API, no DOM mutation). Works in both view modes.
+      const sentence = autoReader?.getCurrentSentence?.();
+      if (sentence) {
+        ttsHighlighter.setRange(sentence.globalStart, sentence.globalEnd);
+        // Engines report boundaries many times per sentence; count each
+        // sentence once, when it first becomes the spoken one.
+        if (sentence.globalStart !== lastCountedSentenceStart) {
+          lastCountedSentenceStart = sentence.globalStart;
+          addPlaybackCharacters(sentence.text);
         }
-        pageManager?.ensureCharVisible?.(calcLocal + sectionStartCharCount);
       }
-      const now = Date.now();
-      if (now - lastTtsSaveTime < 2000) return;
-      lastTtsSaveTime = now;
-      persistTtsPosition();
+
+      if (typeof charIndex === 'number') {
+        if (isPaginated) {
+          // Auto-page-flip: whatever the TTS engine is about to speak should
+          // be on-screen. charIndex is a section-local offset into
+          // extractText()'s raw string; the paginated calculator counts a
+          // different set of nodes entirely. The translation walks the DOM
+          // rather than the string because the difference is node-level —
+          // furigana and hidden subtrees — not just which characters count.
+          // See tts-calculator-index.ts.
+          const el = document.querySelector('.book-content') as HTMLElement | null;
+          const calcLocal = el ? ttsIndexToCalculatorIndex(el, charIndex) : charIndex;
+          pageManager?.ensureCharVisible?.(calcLocal + sectionStartCharCount);
+        } else {
+          // Continuous mode: the text stays fully visible and only the
+          // sentence highlight tracks the voice.
+          //
+          // TTS used to drive the typewriter's char-by-char reveal from this
+          // same callback, and it could never line up: neither engine reports
+          // where the voice actually is. Web Speech fires per *word*, and the
+          // blob engines fire every 2% of audio duration and derive the index
+          // as `sentenceLength * elapsedFraction` — a straight line through
+          // speech that is anything but linear (pauses, punctuation, numbers).
+          // Sentence boundaries are the one position both engines know
+          // exactly, so that is the only thing we paint.
+          if (sentence) followSpokenSentence(sentence.globalStart);
+        }
+      }
     };
-    autoReader.onEnd = () => {
-      if (!$ttsAutoAdvanceSection$) {
-        clearTtsPosition();
+    // Four call sites in BlobAutoReader report failures through onError and
+    // nobody was listening, so every one of them ended the same way: the
+    // engine calls off(), the FAB flips back, and the reader is left pressing
+    // play at a button that refuses with no reason given. The common ones are
+    // not exotic — a wrong Edge proxy (`tls handshake eof`), Kokoro not
+    // downloaded yet, a bad key on a custom HTTP endpoint.
+    // Web Speech only. Nothing installed speaks the book's language, so the
+    // platform falls back to whatever it has — most visibly a Chinese voice
+    // reading English numbers in Chinese, which looks like the app choosing
+    // wrong rather than a missing voice pack.
+    if ('onVoiceMissing' in autoReader) {
+      (autoReader as { onVoiceMissing?: (lang: string) => void }).onVoiceMissing = (lang) => {
+        dialogManager.dialogs$.next([
+          {
+            component: MessageDialog,
+            props: {
+              title: tImmediate('reader.voiceMissing.title'),
+              message: tImmediate('reader.voiceMissing.body', { lang })
+            }
+          }
+        ]);
+      };
+    }
+
+    autoReader.onError = (message) => {
+      dialogManager.dialogs$.next([
+        {
+          component: MessageDialog,
+          props: {
+            title: $t('reader.ttsFailed.title'),
+            message: `${message}
+
+${$t('reader.ttsFailed.hint')}`
+          }
+        }
+      ]);
+    };
+    autoReader.onEnd = (nothingToRead = false) => {
+      // A section with no text (cover, illustration page, comic) used to make
+      // play a silent no-op that also stalled auto-continue. Skip past it —
+      // 章止 included, see the resume below — and only say why nothing
+      // happened when a long run of them ends it with nothing read since the
+      // user pressed play: running into a blank back cover after the last
+      // chapter is a normal ending, not an error.
+      if (nothingToRead && !ttsAutoResuming) ttsSpokeInRun = false;
+      const stopHere = () => {
+        forgetPlaybackCursor();
+        ttsEmptySkips = 0;
+        if (nothingToRead && !ttsSpokeInRun) {
+          dialogManager.dialogs$.next([
+            {
+              component: MessageDialog,
+              props: {
+                title: $t('reader.ttsNothingToRead.title'),
+                message: $t('reader.ttsNothingToRead.body')
+              }
+            }
+          ]);
+        }
+      };
+      // ponytail: fixed cap so an all-image book doesn't flip to its last page;
+      // make it smarter only if real books have longer runs of picture pages.
+      if (nothingToRead && ++ttsEmptySkips > TTS_MAX_EMPTY_SKIPS) {
+        stopHere();
         return;
       }
       const sectionAtEnd = currentSectionIndex;
@@ -822,23 +1160,95 @@
       // Svelte stores.
       setTimeout(() => {
         if (!pageManager || typeof pageManager.advanceToNextSection !== 'function') {
-          clearTtsPosition();
+          stopHere();
           return;
         }
         // Must call as a method so `this` binds — otherwise the inner
         // `this.nextSection(...)` throws.
+        const chapterAtEnd = $sectionData$?.length ? getChapterData($sectionData$)[1] : -1;
         const advanced = pageManager.advanceToNextSection();
         if (advanced) {
           ttsAwaitingSection = sectionAtEnd + 1;
+          ttsChapterAtSectionEnd = chapterAtEnd;
         } else {
-          clearTtsPosition();
+          stopHere();
         }
       }, 0);
     };
     autoReader.wasReaderEnabled$.subscribe((enabled) => {
-      // Pausing saves the precise spot (throttled boundary saves lag ~2s).
-      if (!enabled && ttsWiredReader === autoReader) persistTtsPosition();
+      setPlaybackMode(enabled ? 'tts' : 'manual');
+      if (enabled) {
+        ttsEmptySkips = 0;
+        ttsSpokeInRun = true;
+        lastCountedSentenceStart = -1;
+        const el = document.querySelector('.book-content') as HTMLElement | null;
+        // Nothing to hide or reveal here any more — book-reader-continuous
+        // already reveals everything and stops the typewriter when TTS turns
+        // on, and this side used to immediately undo that by re-hiding.
+        lastFollowedSentenceStart = -1;
+        ttsFollowSuspendedUntil = 0;
+        ttsHighlighter.prepare(el || undefined);
+      } else {
+        ttsHighlighter.clear();
+      }
+      const ttsStopped = ttsWasOn && !enabled;
+      ttsWasOn = enabled;
+      // Null past the last sentence, so finishing the book records nothing
+      // and onEnd's forget stands.
+      if (ttsStopped) rememberPlaybackCursor(autoReader?.getCurrentSentence?.()?.globalStart);
     });
+  }
+
+  /** Sentence whose characters were already counted into playback progress. */
+  let lastCountedSentenceStart = -1;
+
+  /** Sentence start we last scrolled to, so a 50-boundaries-per-sentence
+   * engine doesn't re-scroll on every one of them. */
+  let lastFollowedSentenceStart = -1;
+  /** Manual scrolling wins: any real scroll gesture parks the auto-follow for
+   * a while instead of fighting it back on the next boundary. */
+  let ttsFollowSuspendedUntil = 0;
+
+  const TTS_FOLLOW_SUSPEND_MS = 8000;
+
+  function suspendTtsFollow() {
+    ttsFollowSuspendedUntil = Date.now() + TTS_FOLLOW_SUSPEND_MS;
+  }
+
+  function followSpokenSentence(globalStart: number) {
+    if (globalStart === lastFollowedSentenceStart) return;
+    lastFollowedSentenceStart = globalStart;
+    if (Date.now() < ttsFollowSuspendedUntil) return;
+    scrollSentenceIntoView(globalStart);
+  }
+
+  function scrollSentenceIntoView(globalIdx: number) {
+    if (typeof window === 'undefined') return;
+    const root = document.querySelector('.book-content') as HTMLElement | null;
+    if (!root) return;
+    // Walk text nodes and find the one containing globalIdx, then scroll its
+    // parent roughly to center. Deliberately a plain walk: the typewriter now
+    // wraps only the one paragraph straddling its reveal frontier, so
+    // indexing `.tw-c` spans would address the wrong character entirely (and
+    // even when it wrapped the whole book it silently skipped newlines).
+    // Shared with the highlighter's index space; see char-index-locator.ts
+    // for what went wrong when this walk was inline here and diverged.
+    const target = elementForCharIndex(root, globalIdx);
+    if (target) {
+      const rect = target.getBoundingClientRect();
+      // Vertical text runs along x, right to left. Testing top/bottom there
+      // was always true — every column spans most of the height — so each
+      // sentence re-centred, alternately on its <p> and on a ruby inside it,
+      // and the page (and the progress count) stepped a line forward and back.
+      const vertical = getComputedStyle(root).writingMode.startsWith('vertical');
+      const size = (vertical ? window.innerWidth : window.innerHeight) || 0;
+      const [lead, trail] = vertical
+        ? [size - rect.right, size - rect.left]
+        : [rect.top, rect.bottom];
+      if (lead < size * 0.2 || trail > size * 0.7) {
+        target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      }
+    }
   }
 
   // After the new section finishes rendering (currentSectionIndex catches up),
@@ -852,9 +1262,19 @@
     // Defer so DOM/innerHTML updates from the new section land before
     // extractText() runs.
     setTimeout(() => {
+      // 章止 is about chapters that were read. Pressing play on a cover that
+      // is a chapter of its own skips into chapter 1 and must keep going.
+      if (
+        $autoScrollStopAtChapter$ &&
+        ttsSpokeInRun &&
+        $sectionData$?.length &&
+        getChapterData($sectionData$)[1] !== ttsChapterAtSectionEnd
+      ) {
+        return;
+      }
       autoReader?.prepare();
       autoReader?.setPosition(0, 0);
-      autoReader?.on();
+      resumeTtsAfterAdvance();
     }, 300);
   }
 
@@ -863,22 +1283,18 @@
       ? limitToRange(convertRemToPixels(window, 0.5), window.innerWidth, $firstDimensionMargin$)
       : ($firstDimensionMargin$ ?? 0);
 
-  $: tapButtonHeight = `calc(100% - ${showHeader ? 5 : 4}rem)`;
-
-  $: tapButtonTop = `${showHeader ? 3 : 2}rem`;
-
-  $: footerChapterProgress = getCurrentChapterProgress($sectionData$);
-
   let lastChapterIndexForAutoStop = -1;
   $: if ($sectionData$?.length && autoScroller) {
     const [, chapterIndex] = getChapterData($sectionData$);
+    // 章止 holds for the voice too — in scroll mode its follow-scroll is what
+    // carries the view across the chapter line.
     if (
       lastChapterIndexForAutoStop !== -1 &&
       chapterIndex !== lastChapterIndexForAutoStop &&
-      $autoScrollStopAtChapter$ &&
-      autoScroller.wasAutoScrollerEnabled$.getValue()
+      $autoScrollStopAtChapter$
     ) {
-      autoScroller.off();
+      if (autoScroller.wasAutoScrollerEnabled$.getValue()) autoScroller.off();
+      if (autoReader?.wasReaderEnabled$.getValue()) autoReader.off();
     }
     lastChapterIndexForAutoStop = chapterIndex;
   }
@@ -898,38 +1314,37 @@
     document.dispatchEvent(new CustomEvent(SKIPKEYLISTENER, { detail: $skipKeyDownListener$ }));
   }
 
-  function handleGlobalContextMenu(ev: MouseEvent) {
-    const target = ev.target as HTMLElement;
-    if (!target.closest('.book-content')) return;
-    handleBookContentContextMenu(ev);
-  }
-
-  function handleGlobalClick(ev: MouseEvent) {
-    const target = ev.target as HTMLElement;
-    if (!target.closest('.book-content')) return;
-    handleBookContentClick(ev);
-  }
-
   onMount(() => {
+    // Read through a getter, not captured: the same reader instance serves a
+    // text book and an image book across navigations.
+    const detachZoom = attachReaderZoom(() => imageZoomMode);
     document.addEventListener('ttu-action', handleAction, false);
-    document.addEventListener('contextmenu', handleGlobalContextMenu);
-    document.addEventListener('click', handleGlobalClick);
+    return detachZoom;
   });
+
+  /** Every route to the voice — its button, tray, global shortcut, V. V used
+   *  to call toggle() directly, skipping the start position, so on a freshly
+   *  opened book it read from the first sentence of the book. */
+  function toggleTts() {
+    if (!autoReader) return;
+    if (!autoReader.wasReaderEnabled$.getValue()) {
+      // Straight from a running typewriter: its stop records the frontier, so
+      // the voice carries on from that sentence. Starting the voice used to
+      // stop the typewriter only afterwards, and the voice began at the top
+      // of the screen instead.
+      autoScroller?.off();
+      autoReader.prepare();
+      applyStartPosition(autoReader, $ttsStartStrategy$, playbackCursor(), ttsSeekCharCount);
+    }
+    autoReader.toggle();
+  }
 
   // Tray menu / global shortcut request TTS toggle. Works in both view modes
   // (continuous + paginated) since AutoReaderContinuous is wired in both.
   let lastTtsToggleAt = 0;
   $: if (browser && $ttsToggleRequest$ > lastTtsToggleAt && autoReader) {
     lastTtsToggleAt = $ttsToggleRequest$;
-    if (!autoReader.wasReaderEnabled$.getValue()) {
-      autoReader.prepare();
-      if (ttsResumePosition) {
-        autoReader.setPosition(ttsResumePosition.para, ttsResumePosition.offset);
-      } else {
-        autoReader.seekToExplored(ttsSeekCharCount);
-      }
-    }
-    autoReader.toggle();
+    toggleTts();
   }
 
   function handleAction({ detail }: any) {
@@ -956,8 +1371,6 @@
   onDestroy(() => {
     if (browser) {
       document.removeEventListener('ttu-action', handleAction, false);
-      document.removeEventListener('contextmenu', handleGlobalContextMenu);
-      document.removeEventListener('click', handleGlobalClick);
       document.documentElement.lang = 'ja';
     }
 
@@ -979,8 +1392,7 @@
         (upSyncEnabled && dataToReplicateQueue.length))
     ) {
       event.preventDefault();
-      // eslint-disable-next-line no-param-reassign
-      return (event.returnValue = '确定要退出吗？');
+      return (event.returnValue = tImmediate('dialog.beforeUnload'));
     }
 
     return event;
@@ -1003,6 +1415,7 @@
 
     dialogManager.dialogs$.next([]);
     wasTrackerPaused = !$isTrackerPaused$;
+    userPausedTracking = wasTrackerPaused;
     isTrackerPaused$.next(wasTrackerPaused);
   }
 
@@ -1024,7 +1437,7 @@
         {
           component: NumberDialog,
           props: {
-            dialogHeader: `跳转到进度（当前 ${currentPct}%）`,
+            dialogHeader: tImmediate('dialog.jumpToProgress.header', { pct: currentPct }),
             minValue: 0,
             maxValue: 100,
             resolver
@@ -1040,19 +1453,85 @@
       return;
     }
 
+    await jumpToPosition(dataId, Math.min(total, Math.max(1, Math.round((percent / 100) * total))));
+  }
+
+  /**
+   * Land on a position chosen in 跳转 or 书内搜索 — the reader saying "I am
+   * here now" — and save it as the reading position on the spot. The
+   * scroll-driven auto-bookmark skips the first scroll after a book opens,
+   * which is exactly when these get used (open the book, jump to where the
+   * printed copy is), so leaving it to that lost the jump on the next open.
+   */
+  async function jumpToPosition(dataId: number, target: number) {
     restartTrackerAfterCharacterChangeOrTime(1000);
-
-    const target = Math.min(total, Math.max(1, Math.round((percent / 100) * total)));
-
-    bookmarkManager.scrollToBookmark(
-      {
-        dataId: dataId,
-        exploredCharCount: target,
-        lastBookmarkModified: new Date().getTime(),
-        progress: 0
-      },
+    stopPlaybackForJump();
+    const now = Date.now();
+    bookmarkManager?.scrollToBookmark(
+      { dataId, exploredCharCount: target, lastBookmarkModified: now, progress: 0 },
       customReadingPointScrollOffset
     );
+    if ($manualBookmark$) return;
+    await saveBookmarkRow({
+      dataId,
+      exploredCharCount: target,
+      progress: bookCharCount ? target / bookCharCount : 0,
+      lastBookmarkModified: now
+    });
+    scheduleReplication(StorageDataType.PROGRESS);
+  }
+
+  /**
+   * Every write of the bookmark row goes through here, so the mark set with
+   * B survives the auto-saved resume position moving on (manual-bookmark.ts).
+   * The previous row is read from the database, not `bookmarkData`: that can
+   * be a synthesized open position (?pos=, ?hl=) without the mark.
+   */
+  async function saveBookmarkRow(data: BooksDbBookmarkData, manual = false) {
+    const prev = manual ? undefined : await database.getBookmark(data.dataId);
+    const row = withManualBookmark(data, prev, manual);
+    await database.putBookmark(row);
+    bookmarkData = Promise.resolve(row);
+    return row;
+  }
+
+  // Blocks for in-book search, rebuilt only when the book or its text changes.
+  let searchCache: { key: string; blocks: QuoteBlock[]; total: number } | undefined;
+  let lastSearchQuery = '';
+
+  /**
+   * Find a phrase and start reading there — mainly for catching up with a
+   * printed copy. Lands through the same `jumpToPosition` as 跳转.
+   */
+  async function handleSearch() {
+    const dataId = getBookIdSync();
+    const book = $rawBookData$;
+    if (!bookmarkManager || !dataId || !book?.elementHtml) return;
+
+    const key = `${book.id}|${book.lastBookModified || 0}`;
+    if (searchCache?.key !== key) {
+      searchCache = { key, ...extractQuoteBlocks(book.elementHtml) };
+    }
+    const { blocks, total } = searchCache;
+
+    pauseTracker();
+    skipKeyDownListener$.next(true);
+    const result = await new Promise<{ pos: number; query: string } | undefined>((resolver) => {
+      dialogManager.dialogs$.next([
+        {
+          component: BookSearchDialog,
+          props: { blocks, totalChars: total, initialQuery: lastSearchQuery, resolver }
+        }
+      ]);
+    });
+    skipKeyDownListener$.next(false);
+
+    if (!result) {
+      restartTrackerAfterCharacterChangeOrTime(1);
+      return;
+    }
+    lastSearchQuery = result.query;
+    await jumpToPosition(dataId, Math.max(1, result.pos));
   }
 
   async function completeBook() {
@@ -1081,10 +1560,10 @@
         {
           component: ConfirmDialog,
           props: {
-            dialogHeader: '完成本书',
-            dialogMessage: `您想要完成本书吗${
-              diffToComplete ? ` and capture ${diffToComplete} characters read` : ''
-            }?`,
+            dialogHeader: tImmediate('dialog.completeBook.header'),
+            dialogMessage: diffToComplete
+              ? tImmediate('dialog.completeBook.bodyWithChars', { chars: diffToComplete })
+              : tImmediate('dialog.completeBook.body'),
             resolver
           }
         }
@@ -1116,7 +1595,7 @@
         const [hadError] = await trackerElm.processStatistics(diffToComplete);
 
         if (hadError) {
-          throw new Error('字数更新失败');
+          throw new Error(tImmediate('errors.charCountUpdate'));
         }
       }
 
@@ -1185,9 +1664,7 @@
           progress: 1
         };
 
-        await database.putBookmark(data);
-
-        bookmarkData = Promise.resolve(data);
+        await saveBookmarkRow(data);
 
         scheduleReplication(StorageDataType.PROGRESS);
       }
@@ -1211,62 +1688,14 @@
       }
     } catch ({ message }: any) {
       dialogManager.dialogs$.next([
-        {
-          component: MessageDialog,
-          props: {
-            title: '错误',
-            message: `Error completing Book: ${message}`
+          {
+            component: MessageDialog,
+            props: {
+              title: tImmediate('common.error'),
+              message: tImmediate('errors.completeBook', { detail: message })
+            }
           }
-        }
       ]);
-    }
-  }
-
-  function getCurrentChapterProgress(sectionData: SectionWithProgress[]) {
-    if (
-      (!$showFooterChapterCharacterCounter$ && !$showFooterChapterPercentage$) ||
-      !sectionData?.length
-    ) {
-      return '';
-    }
-
-    let chapterProgress = '';
-    let chapterCharacters = '';
-
-    const [mainChapters, chapterIndex, referenceId] = getChapterData($sectionData$);
-
-    if ($showFooterChapterPercentage$) {
-      const relevantSections = sectionData.filter(
-        (section) => section.reference === referenceId || section.parentChapter === referenceId
-      );
-
-      chapterProgress = `${getWeightedAverage(
-        relevantSections.map((section) => section.progress),
-        relevantSections.map((section) => section.charactersWeight)
-      ).toFixed(2)}%`;
-    }
-
-    if ($showFooterChapterCharacterCounter$) {
-      const currentChapter = mainChapters[chapterIndex];
-
-      if (currentChapter) {
-        const endCharacter = currentChapter.characters as number;
-
-        chapterCharacters = `${Math.min(
-          Math.max(exploredCharCount - (currentChapter.startCharacter as number), 0),
-          endCharacter
-        )} / ${endCharacter}`;
-      }
-    }
-
-    return [chapterCharacters, chapterProgress, 'C'].filter(Boolean).join(' ');
-  }
-
-  function copyCurrentProgress(currentProgress: string) {
-    try {
-      navigator.clipboard.writeText(currentProgress);
-    } catch (error: any) {
-      logger.error(`Error writing Progress to Clipboard: ${error.message}`);
     }
   }
 
@@ -1288,13 +1717,16 @@
       if (throwIfNotFound) {
         throw new Error(`No storage source found`);
       }
-
       return undefined;
     }
 
+    // After the storage-sources unification: the only external target is
+    // the on-disk library (INTERNAL_TAURI_FS). INTERNAL_DEFAULT still maps
+    // here for books saved before the split.
     if (
-      storageSourceName === InternalStorageSources.INTERNAL_TAURI_FS ||
-      (storageSourceName === InternalStorageSources.INTERNAL_DEFAULT && isTauri())
+      isTauri() &&
+      (storageSourceName === InternalStorageSources.INTERNAL_TAURI_FS ||
+        storageSourceName === InternalStorageSources.INTERNAL_DEFAULT)
     ) {
       return getStorageHandler(
         window,
@@ -1307,76 +1739,67 @@
         $readingGoalsMergeMode$
       );
     }
-    if (storageSourceName) {
-      const db = await database.db;
-      const storageSource = await db.get('storageSource', storageSourceName);
 
-      if (storageSource) {
-        return getStorageHandler(
-          window,
-          storageSource.type,
-          storageSourceName,
-          true,
-          $cacheStorageData$,
-          $replicationSaveBehavior$,
-          $statisticsMergeMode$,
-          $readingGoalsMergeMode$
-        );
-      }
-      if (throwIfNotFound) {
-        throw new Error(`No storage source with name ${storageSourceName} found`);
-      }
+    if (throwIfNotFound) {
+      throw new Error(`No storage source with name ${storageSourceName} found`);
     }
 
-    const message = `未找到名为 ${storageSourceName} 的存储来源 - 跳过自动导入/导出`;
-
-    logger.warn(message);
-
-    dialogManager.dialogs$.next([
-      {
-        component: MessageDialog,
-        props: {
-          title: '配置错误',
-          message
-        }
-      }
-    ]);
-
+    logger.warn(`跳过外部存储：不再支持的来源 ${storageSourceName}`);
     return undefined;
   }
 
   async function saveExternalLastRead(
     storageHandler: BaseStorageHandler | undefined,
-    localBookData: BooksDbBookData
+    localBookData: BooksDbBookData,
+    onProgress?: (done: number, total: number) => void
   ) {
     if (!storageHandler) {
       return localBookData;
     }
 
-    // eslint-disable-next-line prefer-const
     let { id, ...bookData } = localBookData;
 
     if (localBookData.storageSource) {
-      const externalBookData = await storageHandler.getBook();
+      // This is the real disk pull for external-storage books: the IDB record
+      // is an empty stub, and extractBookData reads + decompresses the whole
+      // bookdata zip here. Feed the reader's storage-pull progress from it —
+      // the 409-line callback on localStorageHandler never fires (that's an
+      // IDB read, not the disk extraction).
+      const externalBookData = await storageHandler.getBook(onProgress);
 
       if (externalBookData instanceof File) {
-        throw new Error(
-          `外部书籍数据格式错误（返回了文件而非解析后的数据）：${localBookData.title}`
-        );
+        throw new Error(tImmediate('errors.externalBookIsFile', { title: localBookData.title }));
       }
 
       if (externalBookData) {
-        bookData = {
-          ...externalBookData,
-          ...{
-            id: localBookData.id,
-            lastBookOpen: localBookData.lastBookOpen,
-            storageSource: localBookData.storageSource
-          }
-        };
+        // Prefer the fresher of (IDB local) vs (external disk) by
+        // lastBookModified. Without this guard, any local-only mutation —
+        // most importantly an OCR run that writes to IDB but hasn't been
+        // pushed to FS yet — gets silently clobbered the next time the
+        // book is opened, because the stale disk copy unconditionally
+        // overrides the fresher local one. Symptom: OCR'd PDFs lose their
+        // <p class="pdf-ocr-text"> paragraphs the moment the user reloads.
+        const localTs = localBookData.lastBookModified || 0;
+        const externalTs = externalBookData.lastBookModified || 0;
+        if (externalTs >= localTs) {
+          bookData = {
+            ...externalBookData,
+            ...{
+              id: localBookData.id,
+              lastBookOpen: localBookData.lastBookOpen,
+              storageSource: localBookData.storageSource
+            }
+          };
+        }
+        // else: localBookData is newer — keep what IDB gave us. The user
+        // can replicate up to external storage later via the normal export
+        // flow if they want disk parity.
       } else if (!localBookData.elementHtml) {
         throw new Error(
-          `未找到外部书籍数据：${localBookData.storageSource} 中不存在《${localBookData.title}》的书籍文件`
+          tImmediate('errors.externalBookMissing', {
+            source: localBookData.storageSource ?? '',
+            title: localBookData.title
+          })
         );
       } else {
         logger.warn(
@@ -1384,13 +1807,13 @@
         );
       }
     } else if (!localBookData.elementHtml) {
-      throw new Error('书籍没有存储数据');
+      throw new Error(tImmediate('errors.noBookData'));
     }
 
     const dataToReturn = { id, ...bookData };
 
     await storageHandler.updateLastRead(dataToReturn).catch((error: any) => {
-      const message = `Failed to update last read on external storage: ${error.message}`;
+      const message = tImmediate('errors.updateLastRead', { detail: error.message });
 
       logger.warn(message);
 
@@ -1398,7 +1821,7 @@
         {
           component: MessageDialog,
           props: {
-            title: '更新错误',
+            title: tImmediate('errors.updateTitle'),
             message
           }
         }
@@ -1443,7 +1866,61 @@
     }
   }
 
+  /**
+   * Esc closes the drawer on top — they had no key at all, only × or a click
+   * outside — and hands focus back to the header button that opened it.
+   */
+  function closeTopPanel(): boolean {
+    let opener = '';
+    if (dictPopupOpen) {
+      dictPopupOpen = false;
+    } else if (settingsDrawerOpen) {
+      settingsDrawerOpen = false;
+      opener = tImmediate('reader.readingSettings');
+    } else if (aiDrawerOpen) {
+      aiDrawerOpen = false;
+      aiInitialInput = '';
+    } else if ($highlightSidebarOpen$ || $tocIsOpen$) {
+      if ($statisticsEnabled$ && !wasTrackerPaused) isTrackerPaused$.next(false);
+      highlightSidebarOpen$.next(false);
+      tocIsOpen$.next(false);
+    } else {
+      return false;
+    }
+    if (opener) {
+      showHeader = true;
+      tick().then(() =>
+        document.querySelector<HTMLElement>(`[aria-label="${CSS.escape(opener)}"]`)?.focus()
+      );
+    }
+    return true;
+  }
+
   function onKeydown(ev: KeyboardEvent) {
+    // Ahead of the typing guard: Esc from a field inside a drawer still closes it.
+    // The TOC sets skipKeyDownListener$ itself, like a dialog; other dialogs
+    // keep their own Esc.
+    if (ev.key === 'Escape' && (!$skipKeyDownListener$ || $tocIsOpen$) && closeTopPanel()) {
+      ev.preventDefault();
+      return;
+    }
+    // Keys typed into the AI drawer, a memo, the search box… are text, not
+    // shortcuts — this handler blurs whatever it acts on. With the settings
+    // drawer open, focus can sit on the page behind it and still mean the drawer.
+    if (isTypingTarget(ev.target) || settingsDrawerOpen) return;
+    // Ctrl+F is the one search shortcut everyone already knows; the keybind
+    // map below only does bare keys, so it is handled ahead of it.
+    if (
+      !$skipKeyDownListener$ &&
+      (ev.ctrlKey || ev.metaKey) &&
+      !ev.altKey &&
+      !ev.shiftKey &&
+      ev.key.toLowerCase() === 'f'
+    ) {
+      ev.preventDefault();
+      handleSearch();
+      return;
+    }
     if (
       $skipKeyDownListener$ ||
       ev.altKey ||
@@ -1458,11 +1935,11 @@
     const result = onKeydownReader(
       ev,
       bookReaderKeybindMap$.getValue(),
-      bookmarkPage,
+      () => bookmarkPage(true),
       scrollToBookmark,
       (x) => multiplier$.next(multiplier$.getValue() + x),
       autoScroller,
-      autoReader,
+      toggleTts,
       pageManager,
       $verticalMode$,
       changeChapter,
@@ -1490,161 +1967,49 @@
     return document.querySelector('.book-content');
   }
 
-  function handleBookContentContextMenu(ev: MouseEvent) {
-    const target = ev.target as HTMLElement;
-    const existingHlId = getHighlightIdFromElement(target);
+  async function handleHlAskAi(text: string) {
+    pauseTracker();
+    showHeader = false;
+    // Quoted and left open-ended: what to ask about it is the reader's call.
+    aiInitialInput = `「${text}」\n`;
+    await loadAiDrawer();
+    aiDrawerOpen = true;
+  }
 
-    if (existingHlId !== undefined) {
-      ev.preventDefault();
-      const hl = $hlStore$.find((h) => h.id === existingHlId);
-      if (!hl) return;
-      hlEditTarget = hl;
-      hlMenuMode = 'edit';
-      hlMenuX = ev.clientX;
-      hlMenuY = ev.clientY;
-      hlMenuVisible = true;
+  /**
+   * "Start here": pick where playback begins without leaving a highlight
+   * behind — the selection menu's own answer to the fact that highlighting a
+   * passage and starting from it were the same gesture.
+   *
+   * The typewriter comes first because it is the half that is visibly
+   * running: moving its reveal frontier IS the answer there, and starting the
+   * voice instead would switch the typewriter off (they are exclusive).
+   */
+  function handleHlStartHere() {
+    // Both engines take the selection as their start, so this is a restart
+    // of whichever is playing — the voice when neither is. A running voice
+    // has to be restarted anyway: it reads its position only when it queues
+    // the next utterance, so a bare seek would finish the current one first.
+    if (autoScroller?.wasAutoScrollerEnabled$.getValue()) {
+      autoScroller.off();
+      autoScroller.toggle();
       return;
     }
-
-    const sel = window.getSelection();
-    if (!sel || sel.isCollapsed || !sel.toString().trim()) return;
-
-    ev.preventDefault();
-    hlPendingRange = sel.getRangeAt(0);
-    hlMenuMode = 'create';
-    hlMenuX = ev.clientX;
-    hlMenuY = ev.clientY;
-    hlMenuVisible = true;
+    autoReader?.off();
+    toggleTts();
   }
 
-  function handleBookContentClick(ev: MouseEvent) {
-    const target = ev.target as HTMLElement;
-    const existingHlId = getHighlightIdFromElement(target);
-    if (existingHlId === undefined) return;
-
-    const hl = $hlStore$.find((h) => h.id === existingHlId);
-    if (!hl) return;
-    hlEditTarget = hl;
-    hlMenuMode = 'edit';
-    hlMenuX = ev.clientX;
-    hlMenuY = ev.clientY;
-    hlMenuVisible = true;
-  }
-
-  async function handleHlColor(color: HighlightColor) {
-    const container = getBookContentEl();
-    if (!container) return;
-
-    if (hlMenuMode === 'create' && hlPendingRange) {
-      const offsets = rangeToOffsets(container, hlPendingRange);
-      if (!offsets) return;
-      const text = hlPendingRange.toString();
-      await addHl(offsets.start, offsets.end, text, color);
-      window.getSelection()?.removeAllRanges();
-      hlPendingRange = undefined;
-    } else if (hlMenuMode === 'edit' && hlEditTarget) {
-      await updateHl(hlEditTarget.id, { color });
-    }
-
-    hlMenuVisible = false;
-    hlEditTarget = undefined;
-  }
-
-  function handleHlMemoRequest() {
-    if (hlMenuMode === 'create' && hlPendingRange) {
-      hlMemoSelectedText = hlPendingRange.toString();
-      hlMemoText = '';
-      hlMemoTags = [];
-      hlPendingColor = 'yellow';
-      hlMemoDialogOpen = true;
-      skipKeyDownListener$.next(true);
-    }
-    hlMenuVisible = false;
-  }
-
-  function handleHlLookup() {
-    if (!hlPendingRange) {
-      hlMenuVisible = false;
-      return;
-    }
-    const text = hlPendingRange.toString().trim();
-    if (!text) {
-      hlMenuVisible = false;
-      return;
-    }
-    dictPopupWord = text;
-    dictPopupX = hlMenuX;
-    dictPopupY = hlMenuY + 30;
-    dictPopupOpen = true;
-    hlMenuVisible = false;
-  }
-
-  function handleHlEditMemoRequest() {
-    if (hlEditTarget) {
-      hlMemoSelectedText = hlEditTarget.text;
-      hlMemoText = hlEditTarget.memo;
-      hlMemoTags = hlEditTarget.tags || [];
-      skipKeyDownListener$.next(true);
-      hlMemoDialogOpen = true;
-    }
-    hlMenuVisible = false;
-  }
-
-  async function handleHlMemoSave(payload: { memo: string; tags: string[] }) {
-    const { memo, tags } = payload;
-    const container = getBookContentEl();
-    if (!container) return;
-
-    if (hlEditTarget) {
-      await updateHl(hlEditTarget.id, { memo, tags });
-      hlEditTarget = undefined;
-    } else if (hlPendingRange) {
-      const offsets = rangeToOffsets(container, hlPendingRange);
-      if (offsets) {
-        const text = hlPendingRange.toString();
-        await addHl(offsets.start, offsets.end, text, hlPendingColor, memo, tags);
-      }
-      window.getSelection()?.removeAllRanges();
-      hlPendingRange = undefined;
-    }
-
-    hlMemoDialogOpen = false;
-    skipKeyDownListener$.next(false);
-  }
-
-  async function handleHlDelete() {
-    if (!hlEditTarget) return;
-    await removeHl(hlEditTarget.id);
-    hlEditTarget = undefined;
-    hlMenuVisible = false;
-  }
-
-  function handleHlNavigate(hl: BooksDbHighlight) {
-    const container = getBookContentEl();
-    if (!container) return;
-    scrollToHighlight(container, hl);
-    highlightSidebarOpen$.next(false);
-  }
-
-  async function handleHlSidebarDelete(hl: BooksDbHighlight) {
-    await removeHl(hl.id);
-  }
-
-  function handleHlSidebarEditMemo(hl: BooksDbHighlight) {
-    hlEditTarget = hl;
-    hlMemoSelectedText = hl.text;
-    hlMemoText = hl.memo;
-    skipKeyDownListener$.next(true);
-    hlMemoDialogOpen = true;
-  }
-
-  async function bookmarkPage() {
+  /** `manual`: B / 添加书签, which also sets the mark; otherwise an auto save. */
+  async function bookmarkPage(manual = false) {
     const bookId = getBookIdSync();
     if (!bookId || !bookmarkManager) return;
 
     let data: BooksDbBookmarkData;
 
-    showHeader = false;
+    // Only a bookmark you asked for closes the bar. The auto save fires
+    // `autoBookmarkTime` seconds after scrolling stops — right when you reach
+    // for the bar — and used to snap it shut under the pointer.
+    if (manual) showHeader = false;
 
     if (isPaginated) {
       const userSelectedRange = $selectionToBookmarkEnabled$
@@ -1663,16 +2028,16 @@
       data = bookmarkManager.formatBookmarkData(bookId, customReadingPointScrollOffset);
     }
 
-    await database.putBookmark(data);
-
-    bookmarkData = Promise.resolve(data);
+    await saveBookmarkRow(data, manual);
 
     scheduleReplication(StorageDataType.PROGRESS);
   }
 
   async function scrollToBookmark() {
-    const data = await bookmarkData;
+    const data = manualBookmarkView(await bookmarkData);
     if (!data || !bookmarkManager) return;
+
+    stopPlaybackForJump();
 
     if (data.exploredCharCount !== exploredCharCount) {
       pauseTracker(true);
@@ -1696,9 +2061,8 @@
       {
         component: MessageDialog,
         props: {
-          title: '旧域名',
-          message:
-            '您正在使用 ッツ 阅读器的旧域名 - 建议切换到 https://reader.ttsu.app 以避免问题并确保完整功能'
+          title: tImmediate('domainHint.title'),
+          message: tImmediate('domainHint.message')
         },
         disableCloseOnClick: true
       }
@@ -1729,6 +2093,7 @@
       pauseTracker(true);
     }
 
+    stopPlaybackForJump();
     nextChapter$.next(nextChapter.reference);
   }
 
@@ -1745,7 +2110,8 @@
       openActionBackdrop();
     }
 
-    const currentHandlerStorageSource = $rawBookData$.storageSource || $syncTarget$;
+    const currentHandlerStorageSource =
+      $rawBookData$.storageSource || InternalStorageSources.INTERNAL_TAURI_FS;
 
     externalStorageHandler.updateSettings(
       window,
@@ -1787,6 +2153,11 @@
 
     if (error) {
       if (!isSilent) {
+        // Same rule as everywhere else: the report dialog is an extra, not a
+        // replacement for the reason. The context sentence is worth keeping
+        // though — `error` alone rarely says *which* operation failed.
+        // (errorCount is per-operation here too; clearHistory runs at the top
+        // of this replication path.)
         const showReport = logger.errorCount > 1;
 
         logger.warn(error);
@@ -1795,10 +2166,8 @@
           {
             component: showReport ? LogReportDialog : MessageDialog,
             props: {
-              title: '处理数据错误',
-              message: showReport
-                ? `部分或全部数据无法存储到外部存储`
-                : error
+              title: tImmediate('errors.externalSaveTitle'),
+              message: tImmediate('errors.externalSave', { detail: String(error) })
             }
           }
         ]);
@@ -1844,7 +2213,8 @@
     ]);
   }
 
-  async function leaveReader(routeId: string, deleteLastItem = true) {
+  /** `routeId: null` leaves by going back in history (see back-nav.ts). */
+  async function leaveReader(routeId: string | null, deleteLastItem = true) {
     let message;
 
     try {
@@ -1863,8 +2233,8 @@
             {
               component: ConfirmDialog,
               props: {
-                dialogHeader: '确认退出',
-                dialogMessage: '当前位置未添加书签。继续离开吗？',
+                dialogHeader: tImmediate('dialog.confirmExit.header'),
+                dialogMessage: tImmediate('dialog.confirmExit.body'),
                 resolver
               },
 
@@ -1895,7 +2265,7 @@
         const [hadError, updated] = await trackerElm.flushUpdates(true);
 
         if (hadError) {
-          throw new Error('更新统计出错');
+          throw new Error(tImmediate('errors.statsUpdate'));
         }
 
         if (updated) {
@@ -1920,7 +2290,7 @@
         {
           component: MessageDialog,
           props: {
-            title: '错误',
+            title: tImmediate('common.error'),
             message
           },
           disableCloseOnClick: true
@@ -1928,7 +2298,8 @@
       ]);
     }
 
-    goto(`${pagePath}${routeId}`);
+    if (routeId === null) goBack();
+    else goto(`${pagePath}${routeId}`);
   }
 
   function handleSetCustomReadingPoint() {
@@ -1942,8 +2313,7 @@
       return;
     }
 
-    autoScroller?.off();
-    autoReader?.off();
+    stopPlaybackForJump();
 
     if ($pauseTrackerOnCustomPointChange$) {
       pauseTracker();
@@ -1967,7 +2337,6 @@
     } = getReferencePoints(window, contentEl, $verticalMode$, firstDimensionMargin);
 
     merge(fromEvent(document, 'pointerup'), fromEvent(document, 'pointermove'))
-      // eslint-disable-next-line rxjs/no-ignored-takewhile-value
       .pipe(takeWhile(() => isSelectingCustomReadingPoint))
       .subscribe((event: Event) => {
         if (!(event instanceof PointerEvent)) {
@@ -2085,50 +2454,83 @@
 
 {$collectReaderImageGallerySpoilerToggles$ ?? ''}
 {$handleUpdateImageGalleryPictureSpoilers$ ?? ''}
-{#if !showSpinner && !isPaginated}
-  <AutoScrollFab {autoScroller} />
-{/if}
-{#if !showSpinner && isPaginated}
-  <AutoReaderFab {autoReader} seekCharCount={ttsSeekCharCount} resumePosition={ttsResumePosition} />
+{#if !showSpinner}
+  <PlaybackDock {autoScroller} {autoReader} {toggleTts} />
 {/if}
 <div
   class="fixed inset-x-0 top-0 z-10 h-12 w-full"
   role="button"
   tabindex="-1"
-  aria-label="显示阅读器菜单"
+  aria-label={$t('readerFooter.menuAria')}
   on:mouseenter={() => {
     clearTimeout(headerEnterTimer);
     headerEnterTimer = setTimeout(() => (showHeader = true), 200);
   }}
   on:mouseleave={() => clearTimeout(headerEnterTimer)}
   on:click={() => (showHeader = true)}
-  on:keyup={dummyFn}
+  on:keyup={activateOnKeyup}
 ></div>
-{#if $rawBookData$ && isScannedPdf($rawBookData$)}
-  <PdfOcrBanner
-    book={$rawBookData$}
-    on:updated={() => window.location.reload()}
-  />
+<!-- writing-horizontal-tb: under vertical text, inset-inline would stretch
+     the stack top to bottom and the reader would reserve the whole screen. -->
+<div class="reader-banners writing-horizontal-tb" bind:borderBoxSize={bannerStackSize}>
+  <!-- An OCR'd book is no longer "scanned", but the banner also offers AI
+       correction of its text layer: mounting on isScannedPdf alone hid that
+       from every book a whole-book run had finished. -->
+  {#if $rawBookData$ && (isScannedPdf($rawBookData$) || hasCorrectableText($rawBookData$))}
+    <PdfOcrBanner book={$rawBookData$} />
+  {/if}
+  {#if $rawBookData$}
+    <OcrDoneBanner book={$rawBookData$} {exploredCharCount} />
+  {/if}
+  {#if $rawBookData$ && isComicBook($rawBookData$) && !comicHasTranslation}
+    <ComicTranslateBanner
+      bookId={$rawBookData$.id}
+      bookTitle={$rawBookData$.title}
+      on:translate={() => leaveReader(`${mergeEntries.TRANSLATE.routeId}?bookId=${$rawBookData$?.id || ''}`, false)}
+    />
+  {/if}
+</div>
+{#if $rawBookData$ && isComicBook($rawBookData$)}
+  <ComicOverlay title={$rawBookData$.title} on:hasTranslation={() => (comicHasTranslation = true)} />
+{/if}
+{#if imageZoomMode}
+  <BookImageZoom />
+{/if}
+<WrFootnotePopup />
+{#if $rawBookData$ && /data-pdf-page=/.test($rawBookData$.elementHtml || '')}
+  <PdfPageContextMenu book={$rawBookData$} />
+{/if}
+{#if $rawBookData$}
+  <KeyboardShortcutsHelp />
 {/if}
 
 {#if showHeader}
+  <!-- 100vw, not inset-x-0: scroll mode has a page scrollbar and paged mode
+       has none, so a bar sized to the layout viewport narrowed by its width
+       and every right-hand button jumped on switching — with the switch
+       itself among them. The root scrollbar paints over fixed boxes, so the
+       part of the bar under it is simply hidden. -->
   <div
-    class="elevation-4 writing-horizontal-tb fixed inset-x-0 top-0 z-10 w-full"
+    class="elevation-4 writing-horizontal-tb fixed left-0 top-0 z-10 w-screen"
     transition:fly|local={{ y: -300, duration: 180, easing: quintInOut }}
     use:clickOutside={() => (showHeader = false)}
   >
     <BookReaderHeader
       hasChapterData={!!$sectionData$?.length}
       hasText={!!bookCharCount}
+      textEditable={!!($rawBookData$ && getEditableTextFormat($rawBookData$))}
+      aiAvailable={$rawBookData$ ? hasIndexableText($rawBookData$) : true}
+      hasReadableText={$rawBookData$ ? hasIndexableText($rawBookData$) : true}
       hasCustomReadingPoint={!!(
         ($customReadingPointEnabled$ || isPaginated) &&
         ((isPaginated && customReadingPointRange) ||
           (!isPaginated && customReadingPointLeft > -1 && customReadingPointTop > -1))
       )}
       showFullscreenButton={fullscreenManager.fullscreenEnabled}
-      autoScrollMultiplier={$multiplier$}
+      bookTitle={$rawBookData$?.title ?? ''}
       {hasBookmarkData}
       bind:isBookmarkScreen
+      on:editTextClick={() => bookTextEditor?.open()}
       on:tocClick={() => {
         pauseTracker();
 
@@ -2140,12 +2542,14 @@
         showHeader = false;
         highlightSidebarOpen$.next(true);
       }}
-      on:aiClick={() => {
+      on:aiClick={async () => {
         pauseTracker();
         showHeader = false;
+        await loadAiDrawer();
         aiDrawerOpen = true;
       }}
       on:jumpClick={handleJump}
+      on:searchClick={handleSearch}
       on:completeBook={completeBook}
       on:setCustomReadingPoint={handleSetCustomReadingPoint}
       on:showCustomReadingPoint={() => {
@@ -2174,7 +2578,7 @@
         }
       }}
       on:fullscreenClick={onFullscreenClick}
-      on:bookmarkClick={bookmarkPage}
+      on:bookmarkClick={() => bookmarkPage(true)}
       on:scrollToBookmarkClick={() => {
         showHeader = false;
         scrollToBookmark();
@@ -2186,30 +2590,43 @@
 
         leaveReader(mergeEntries.STATISTICS.routeId, false);
       }}
-      on:readerImageGalleryClick={() => {
+      on:translateClick={() => {
         showHeader = false;
+        leaveReader(`${mergeEntries.TRANSLATE.routeId}?bookId=${$rawBookData$?.id || ''}`, false);
+      }}
+      on:readerImageGalleryClick={async () => {
+        showHeader = false;
+        await loadImageGallery();
         showReaderImageGallery = true;
       }}
-      on:settingsClick={() => leaveReader(mergeEntries.SETTINGS.routeId, false)}
+      on:settingsClick={async () => {
+        showHeader = false;
+        await loadReaderSettingsDrawer();
+        settingsDrawerOpen = true;
+      }}
       on:domainHintClick={onDomainHintClick}
       on:bookManagerClick={() => leaveReader(mergeEntries.MANAGE.routeId)}
+      on:backClick={() => leaveReader(null, false)}
     />
   </div>
 {/if}
 
 {#if $bookData$ && $rawBookData$}
-  {#if $statisticsEnabled$}
-    <BookReadingTracker
+  {#if $statisticsEnabled$ && BookReadingTracker}
+    <svelte:component
+      this={BookReadingTracker}
       fontColor={$themeOption$.fontColor}
       backgroundColor={$backgroundColor$}
       bookTitle={$rawBookData$.title}
       sectionData={$sectionData$}
-      isPdfBook={!!$rawBookData$.sections?.[0]?.reference?.startsWith('pdf-page-')}
+      isPdfBook={isPagedBook($rawBookData$)}
       {frozenPosition}
       {exploredCharCount}
       {bookCharCount}
       {autoScroller}
       {blockDataUpdates}
+      language={effectiveLanguage}
+      bind:readingPaces
       bind:wasTrackerPaused
       bind:this={trackerElm}
       on:freezeCurrentLocation={freezeTrackerPosition}
@@ -2218,7 +2635,8 @@
           scheduleReplication(StorageDataType.STATISTICS);
         }
       }}
-      on:trackerAvailable={() => (showTrackerIcon = true)}
+      {userPausedTracking}
+    on:trackerAvailable={() => (showTrackerIcon = true)}
       on:trackerMenuClosed={() => {
         if (!wasTrackerPaused) {
           isTrackerPaused$.next(false);
@@ -2231,60 +2649,63 @@
     />
   {/if}
   <StyleSheetRenderer styleSheet={$bookData$.styleSheet} />
-  <BookReader
-    htmlContent={$bookData$.htmlContent}
-    language={$bookData$?.language}
-    width={$containerViewportWidth$ ?? 0}
-    height={$containerViewportHeight$ ?? 0}
-    {fontFeatureSettings}
-    {verticalTextOrientation}
-    prioritizeReaderStyles={$prioritizeReaderStyles$}
-    enableTextJustification={$enableTextJustification$}
-    enableTextWrapPretty={$enableTextWrapPretty$}
-    verticalMode={$verticalMode$}
-    fontColor={$themeOption$?.fontColor}
-    backgroundColor={$backgroundColor$}
-    hintFuriganaFontColor={$themeOption$?.hintFuriganaFontColor}
-    hintFuriganaShadowColor={$themeOption$?.hintFuriganaShadowColor}
-    fontFamilyGroupOne={$fontFamilyGroupOne$}
-    fontFamilyGroupTwo={$fontFamilyGroupTwo$}
-    fontWeight={$fontWeight$}
-    fontSize={$fontSize$}
-    lineHeight={$lineHeight$}
-    textIndentation={$textIndentation$}
-    textMarginMode={$textMarginMode$}
-    textMarginValue={$textMarginValue$}
-    hideSpoilerImage={$hideSpoilerImage$}
-    hideFurigana={$hideFurigana$}
-    furiganaStyle={$furiganaStyle$}
-    viewMode={$viewMode$}
-    secondDimensionMaxValue={$secondDimensionMaxValue$}
-    {firstDimensionMargin}
-    autoPositionOnResize={$autoPositionOnResize$}
-    avoidPageBreak={$avoidPageBreak$}
-    pageColumns={$pageColumns$}
-    autoBookmark={$autoBookmark$}
-    autoBookmarkTime={$autoBookmarkTime$}
-    multiplier={$multiplier$}
-    bind:exploredCharCount
-    bind:bookCharCount
-    bind:isBookmarkScreen
-    bind:bookmarkData
-    bind:autoScroller
-    bind:autoReader
-    bind:currentSectionIndex
-    bind:sectionStartCharCount
-    bind:bookmarkManager
-    bind:pageManager
-    bind:customReadingPoint
-    bind:customReadingPointTop
-    bind:customReadingPointLeft
-    bind:customReadingPointScrollOffset
-    bind:customReadingPointRange
-    bind:showCustomReadingPoint
-    on:bookmark={bookmarkPage}
-    on:trackerPause={() => pauseTracker(true)}
-  />
+  <div style:padding-top={bannerReserve ? `${bannerReserve}px` : null}>
+    <BookReader
+      htmlContent={$bookData$.htmlContent}
+      language={effectiveLanguage}
+      width={$containerViewportWidth$ ?? 0}
+      height={($containerViewportHeight$ ?? 0) - (isPaginated || $verticalMode$ ? bannerReserve : 0)}
+      {fontFeatureSettings}
+      {verticalTextOrientation}
+      prioritizeReaderStyles={$prioritizeReaderStyles$}
+      enableTextJustification={$enableTextJustification$}
+      enableTextWrapPretty={$enableTextWrapPretty$}
+      verticalMode={$verticalMode$}
+      fontColor={$themeOption$?.fontColor}
+      backgroundColor={$backgroundColor$}
+      hintFuriganaFontColor={$themeOption$?.hintFuriganaFontColor}
+      hintFuriganaShadowColor={$themeOption$?.hintFuriganaShadowColor}
+      fontFamilyGroupOne={$fontFamilyGroupOne$}
+      fontFamilyGroupTwo={$fontFamilyGroupTwo$}
+      fontWeight={$fontWeight$}
+      fontSize={$fontSize$}
+      lineHeight={$lineHeight$}
+      textIndentation={$textIndentation$}
+      textMarginMode={$textMarginMode$}
+      textMarginValue={$textMarginValue$}
+      hideSpoilerImage={$hideSpoilerImage$}
+      hideFurigana={$hideFurigana$}
+      furiganaStyle={$furiganaStyle$}
+      viewMode={$viewMode$}
+      secondDimensionMaxValue={$secondDimensionMaxValue$}
+      {firstDimensionMargin}
+      autoPositionOnResize={$autoPositionOnResize$}
+      avoidPageBreak={$avoidPageBreak$}
+      pageColumns={$pageColumns$}
+      autoBookmark={$autoBookmark$}
+      autoBookmarkTime={$autoBookmarkTime$}
+      multiplier={$multiplier$}
+      bind:exploredCharCount
+      bind:bookCharCount
+      bind:isBookmarkScreen
+      bind:bookmarkData
+      bind:autoScroller
+      bind:autoReader
+      bind:currentSectionIndex
+      bind:sectionStartCharCount
+      bind:bookmarkManager
+      bind:pageManager
+      bind:customReadingPoint
+      bind:customReadingPointTop
+      bind:customReadingPointLeft
+      bind:customReadingPointScrollOffset
+      bind:customReadingPointRange
+      bind:showCustomReadingPoint
+      on:bookmark={() => bookmarkPage()}
+      on:trackerPause={() => pauseTracker(true)}
+      on:contentChange={() => scheduleHighlightRender($hlStore$)}
+    />
+  </div>
   {$initBookmarkData$ ?? ''}
   {$setBackgroundColor$ ?? ''}
   {$setWritingMode$ ?? ''}
@@ -2297,6 +2718,7 @@
 
 {#if $tocIsOpen$ && $sectionData$}
   <div
+    data-reader-panel
     class="writing-horizontal-tb fixed top-0 left-0 z-[60] flex h-full w-full max-w-xl flex-col justify-between"
     style:color={$themeOption$?.fontColor}
     style:background-color={$backgroundColor$}
@@ -2317,68 +2739,63 @@
   </div>
 {/if}
 
-{#if aiDrawerOpen && $rawBookData$}
-  <AiReaderDrawer
+{#if settingsDrawerOpen && ReaderSettingsDrawer}
+  <svelte:component
+    this={ReaderSettingsDrawer}
+    bookLanguage={effectiveLanguage}
+    on:close={() => (settingsDrawerOpen = false)}
+    on:openFullSettings={({ detail }) => {
+      settingsDrawerOpen = false;
+      leaveReader(detail, false);
+    }}
+  />
+{/if}
+
+{#if aiDrawerOpen && $rawBookData$ && AiReaderDrawer}
+  <svelte:component
+    this={AiReaderDrawer}
     bookId={$rawBookData$.id}
     bookTitle={$rawBookData$.title}
     elementHtml={$rawBookData$.elementHtml}
     {exploredCharCount}
     {bookCharCount}
-    on:close={() => (aiDrawerOpen = false)}
-  />
-{/if}
-
-{#if $highlightSidebarOpen$}
-  <HighlightSidebar
-    highlights={$hlStore$}
-    sections={$sectionData$ || []}
-    on:navigate={({ detail }) => handleHlNavigate(detail)}
-    on:editMemo={({ detail }) => handleHlSidebarEditMemo(detail)}
-    on:delete={({ detail }) => handleHlSidebarDelete(detail)}
+    initialInput={aiInitialInput}
     on:close={() => {
-      if ($statisticsEnabled$ && !wasTrackerPaused) {
-        isTrackerPaused$.next(false);
-      }
-      highlightSidebarOpen$.next(false);
+      aiDrawerOpen = false;
+      aiInitialInput = '';
     }}
   />
 {/if}
 
-<HighlightContextMenu
-  x={hlMenuX}
-  y={hlMenuY}
-  visible={hlMenuVisible}
-  mode={hlMenuMode}
-  hasMemo={hlEditTarget?.memo ? true : false}
-  on:color={({ detail }) => handleHlColor(detail)}
-  on:memo={handleHlMemoRequest}
-  on:editMemo={handleHlEditMemoRequest}
-  on:lookup={handleHlLookup}
-  on:delete={handleHlDelete}
-  on:close={() => { hlMenuVisible = false; hlEditTarget = undefined; }}
+<BookTextEditor
+  bind:this={bookTextEditor}
+  book={$rawBookData$}
+  {externalStorageHandler}
+  on:open={() => {
+    pauseTracker();
+    showHeader = false;
+  }}
+  on:saved={evictFormattedBookCache}
 />
 
-{#if dictPopupOpen}
-  <DictPopup
-    word={dictPopupWord}
-    x={dictPopupX}
-    y={dictPopupY}
-    on:close={() => (dictPopupOpen = false)}
-  />
-{/if}
+<ReaderHighlights
+  sections={$sectionData$ || []}
+  bookTitle={$rawBookData$?.title ?? ''}
+  aiAvailable={$rawBookData$ ? hasIndexableText($rawBookData$) : false}
+  bind:dictPopupOpen
+  on:askAi={({ detail }) => handleHlAskAi(detail)}
+  on:startHere={handleHlStartHere}
+  on:sidebarClose={() => {
+    if ($statisticsEnabled$ && !wasTrackerPaused) {
+      isTrackerPaused$.next(false);
+    }
+    highlightSidebarOpen$.next(false);
+  }}
+/>
 
-{#if hlMemoDialogOpen}
-  <HighlightMemoDialog
-    memo={hlMemoText}
-    selectedText={hlMemoSelectedText}
-    tags={hlMemoTags}
-    on:save={({ detail }) => handleHlMemoSave(detail)}
-    on:cancel={() => { hlMemoDialogOpen = false; hlEditTarget = undefined; skipKeyDownListener$.next(false); }}
-  />
-{/if}
-
-{#if showReaderImageGallery}
-  <BookReaderImageGallery
+{#if showReaderImageGallery && BookReaderImageGallery}
+  <svelte:component
+    this={BookReaderImageGallery}
     fontColor={$themeOption$.fontColor}
     backgroundColor={$backgroundColor$}
     on:close={() => (showReaderImageGallery = false)}
@@ -2397,109 +2814,56 @@
 {/if}
 
 {#if $enableTapEdgeToFlip$ && isPaginated && !$skipKeyDownListener$}
-  <button
-    class="fixed left-0 z-10 w-5"
-    on:click={$verticalMode$ ? () => pageManager?.nextPage() : () => pageManager?.prevPage()}
-    style:height={tapButtonHeight}
-    style:top={tapButtonTop}
-  />
-  <button
-    class="fixed right-0 z-10 w-5"
-    on:click={$verticalMode$ ? () => pageManager?.prevPage() : () => pageManager?.nextPage()}
-    style:height={tapButtonHeight}
-    style:top={tapButtonTop}
-  />
+  <TapEdgeFlip {pageManager} {showHeader} viewportWidth={$containerViewportWidth$} />
 {/if}
 
 {#if showSpinner}
-  <div class="fixed inset-0 flex h-full w-full items-center justify-center text-7xl">
-    <Fa icon={faSpinner} spin />
+  <div class="fixed inset-0 flex flex-col h-full w-full items-center justify-center gap-6">
+    <Fa icon={faSpinner} spin class="text-7xl" />
+    {#if loadProgress.stage !== 'idle' && loadProgress.stage !== 'done'}
+      <div class="w-72 flex flex-col gap-2 items-center">
+        <div class="text-sm opacity-75 tabular-nums">
+          {$t(STAGE_LABELS[loadProgress.stage].labelKey)}
+          <span class="opacity-60">· {loadProgress.pct}%</span>
+        </div>
+        <div class="w-full h-1.5 rounded bg-current/20 overflow-hidden">
+          <div
+            class="h-full rounded transition-[width] duration-150"
+            style="width:{loadProgress.pct}%;background:var(--accent-color, #5f7e7b)"
+          ></div>
+        </div>
+      </div>
+    {/if}
   </div>
 {/if}
 
-<div
-  id="ttu-page-footer"
-  tabindex="0"
-  role="button"
-  class="writing-horizontal-tb fixed bottom-0 left-0 z-10 flex h-8 w-full items-center justify-between text-xs leading-none"
-  style:color={$themeOption$?.tooltipTextFontColor}
-  on:click={() => (showFooter = !showFooter)}
-  on:keyup={dummyFn}
->
-  <div class="flex h-full">
-    {#if showTrackerIcon}
-      <div
-        role="button"
-        title="单击打开统计菜单，双击切换统计"
-        class="flex h-full w-8 items-center justify-center text-sm sm:text-lg"
-        class:text-red-500={$isTrackerPaused$}
-        class:animate-pulse={frozenPosition > -1}
-        use:multiClickHandler={[trackerSingleClickHandler, trackerDblClickHandler]}
-      >
-        <Fa icon={$isTrackerPaused$ ? faPlay : faPause} />
-      </div>
-    {/if}
-    {#if dataToReplicate.length}
-      <div
-        tabindex="0"
-        role="button"
-        class="flex h-full w-8 items-center justify-center text-sm sm:text-lg"
-        class:text-red-500={externalStorageErrors > 1}
-        class:animate-pulse={externalStorageErrors > 1 || isReplicating}
-        on:click|stopPropagation={() => {
-          if ($statisticsEnabled$) {
-            wasTrackerPaused = $isTrackerPaused$;
-            isTrackerPaused$.next(true);
-          }
+<ReaderFooter
+  sectionData={$sectionData$}
+  {exploredCharCount}
+  {bookCharCount}
+  fontColor={$themeOption$?.fontColor}
+  backgroundColor={isPaginated || $verticalMode$ ? undefined : $backgroundColor$}
+  readingPaces={$statisticsEnabled$ ? readingPaces : undefined}
+  {showTrackerIcon}
+  trackerFrozen={frozenPosition > -1}
+  replicationPending={dataToReplicate.length > 0}
+  replicationFailing={externalStorageErrors > 1}
+  {isReplicating}
+  on:trackerClick={trackerSingleClickHandler}
+  on:trackerDblClick={trackerDblClickHandler}
+  on:replicate={() => {
+    if ($statisticsEnabled$) {
+      wasTrackerPaused = $isTrackerPaused$;
+      isTrackerPaused$.next(true);
+    }
 
-          executeReplication(false).finally(() => {
-            if ($statisticsEnabled$ && !wasTrackerPaused) {
-              isTrackerPaused$.next(false);
-            }
-          });
-        }}
-        on:keyup={dummyFn}
-      >
-        <Fa icon={faCloudBolt} />
-      </div>
-    {/if}
-  </div>
-  {#if showFooter && bookCharCount}
-    {@const currentProgress = [
-      $showCharacterCounter$ ? `${exploredCharCount} / ${bookCharCount}` : '',
-      $showPercentage$ ? `${((exploredCharCount / bookCharCount) * 100).toFixed(2)}%` : '',
-      $showFooterChapterCharacterCounter$ || $showFooterChapterPercentage$ ? 'T' : ''
-    ]
-      .filter(Boolean)
-      .join(' ')}
-    <div
-      tabindex="0"
-      role="button"
-      title="点击复制进度"
-      class="writing-horizontal-tb fixed bottom-2 right-2 z-10 text-xs leading-none select-none whitespace-pre"
-      class:invisible={!$showCharacterCounter$ &&
-        !$showPercentage$ &&
-        !$showFooterChapterCharacterCounter$ &&
-        !$showFooterChapterPercentage$}
-      style:color={$themeOption$?.tooltipTextFontColor}
-      on:click|stopPropagation={({ target }) => {
-        if (!$showCharacterCounter$ && !$showPercentage$) {
-          return;
-        }
-
-        copyCurrentProgress(currentProgress.replace(/ T$/, ''));
-
-        if (target instanceof HTMLElement) {
-          pulseElement(target.parentElement || target, 'add', 0.5, 500);
-        }
-      }}
-      on:keyup={dummyFn}
-    >
-      <span class="mr-4" class:invisible={!footerChapterProgress}>{footerChapterProgress}</span>
-      <span class:invisible={!$showCharacterCounter$ && !$showPercentage$}>{currentProgress}</span>
-    </div>
-  {/if}
-</div>
+    executeReplication(false).finally(() => {
+      if ($statisticsEnabled$ && !wasTrackerPaused) {
+        isTrackerPaused$.next(false);
+      }
+    });
+  }}
+/>
 
 {#if bookCompleted}
   <BookCompletionConfetti {confettiWidthModifier} {confettiMaxRuns} {window} />
@@ -2508,6 +2872,8 @@
 <svelte:window
   on:keydown={onKeydown}
   on:beforeunload={handleUnload}
+  on:wheel={suspendTtsFollow}
+  on:touchmove={suspendTtsFollow}
   on:resize={() => {
     if ($statisticsEnabled$ && !$isTrackerPaused$) {
       pauseTracker();
@@ -2520,3 +2886,23 @@
     }
   }}
 />
+
+<style lang="scss">
+  // Top is BANNER_TOP_REM: below the 2.5rem reader header, not over its book
+  // title. A column so an OCR banner and its correction banner stack instead
+  // of overlapping; the strip itself lets clicks through to the page.
+  .reader-banners {
+    position: fixed;
+    top: calc(env(safe-area-inset-top, 0px) + 3.1rem);
+    inset-inline: 0;
+    z-index: 25;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
+    pointer-events: none;
+    > :global(*) {
+      pointer-events: auto;
+    }
+  }
+</style>

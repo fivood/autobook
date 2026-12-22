@@ -16,12 +16,25 @@
   } from '$lib/data/database/books-db/versions/books-db';
   import { dialogManager } from '$lib/data/dialog-manager';
   import { PAGE_CHANGE } from '$lib/data/events';
+  import {
+    playbackCharacters$,
+    playbackMode$,
+    type PlaybackMode
+  } from '$lib/components/book-reader/playback-progress';
+  import {
+    addEngineSample,
+    resolvePaces,
+    type ReadingPaces
+  } from '$lib/components/book-reader/finish-estimate';
   import { logger } from '$lib/data/logger';
   import { MergeMode } from '$lib/data/merge-mode';
   import { getReadingGoalWindow, type ReadingGoal } from '$lib/data/reading-goal';
   import {
     adjustStatisticsAfterIdleTime$,
     database,
+    enginePace$,
+    multiplier$,
+    readerRate$,
     readingGoal$,
     startDayHoursForTracker$,
     trackerAutoPause$,
@@ -62,6 +75,8 @@
   export let backgroundColor: string;
   export let bookTitle: string;
   export let wasTrackerPaused: boolean;
+  /** The reader switched tracking off on purpose; playback must not undo it. */
+  export let userPausedTracking = false;
   export let exploredCharCount: number;
   export let bookCharCount: number;
   export let sectionData: SectionWithProgress[];
@@ -72,12 +87,17 @@
    * (with a dwell threshold) so pure-image PDFs still get a meaningful daily
    * statistic. Set by /b based on the loaded book's format. */
   export let isPdfBook = false;
+  export let language = '';
+  /** Out: how fast this book goes by each means, for the footer. */
+  export let readingPaces: ReadingPaces | undefined = undefined;
 
   export function processStatistics(
     characterDiff: number,
     timeDiff = 1,
     referenceTick = Date.now(),
-    flushData = true
+    flushData = true,
+    mode: PlaybackMode = 'manual',
+    playbackCharacterDiff = 0
   ) {
     const todayDate = new Date();
     const absoluteTimeDiff = Math.abs(timeDiff);
@@ -119,7 +139,14 @@
       const otherDayStatistics =
         statistics.get(otherDayKey) || getDefaultStatistic(bookTitle, otherDayKey);
 
-      updateStatistic(otherDayStatistics, otherDayTimeDiff, characterDiff, lastStatisticModified);
+      updateStatistic(
+        otherDayStatistics,
+        otherDayTimeDiff,
+        characterDiff,
+        lastStatisticModified,
+        mode,
+        playbackCharacterDiff
+      );
 
       statistics.set(otherDayKey, otherDayStatistics);
       statisticsToStore.add(otherDayKey);
@@ -146,7 +173,9 @@
         todaysStatistics,
         isNegativeTimeDiff ? -timeDiffForToday : timeDiffForToday,
         characterDiff,
-        lastStatisticModified
+        lastStatisticModified,
+        mode,
+        playbackCharacterDiff
       );
     } else {
       updateStatistic(todaysStatistics, 0, 0, lastStatisticModified);
@@ -163,8 +192,29 @@
     statistics.set(todayKey, todaysStatistics);
     statisticsToStore.add(todayKey);
 
-    updateStatistic(sessionStatistics, timeDiff, characterDiff, lastStatisticModified);
-    updateStatistic(allTimeStatistics, timeDiff, characterDiff, lastStatisticModified);
+    updateStatistic(
+      sessionStatistics,
+      timeDiff,
+      characterDiff,
+      lastStatisticModified,
+      mode,
+      playbackCharacterDiff
+    );
+    updateStatistic(
+      allTimeStatistics,
+      timeDiff,
+      characterDiff,
+      lastStatisticModified,
+      mode,
+      playbackCharacterDiff
+    );
+
+    // Mirror into the pause-to-pause session buffer. Positive-only accumulation
+    // so history-reverts don't turn the row negative when it commits.
+    if (activeSessionStartTs) {
+      if (timeDiff > 0) activeSessionDurationSec += timeDiff;
+      if (characterDiff > 0) activeSessionCharsRead += characterDiff;
+    }
 
     for (let index = 0, { length } = trackerHistory; index < length; index += 1) {
       if (historyIndex > 59) {
@@ -180,7 +230,7 @@
       }
     }
 
-    updateTimeToFinishBook();
+    updateReadingPaces();
 
     return flushData ? flushUpdates() : Promise.resolve([false, 0]);
   }
@@ -277,7 +327,7 @@
     | Omit<BooksDbStatistic, 'title' | 'lastStatisticModified'>
     | undefined;
   let bookStartDate = todayKey;
-  let timeToFinishBook = 'N/A';
+  let otherBooksStatistics: BooksDbStatistic[] = [];
   let lastExploredCharCount = exploredCharCount;
   let previousLastExploredCharCount = 0;
   let trackingHistory: TrackingHistory[] = [];
@@ -326,14 +376,57 @@
     }
     pageDwellMs += elapsedMs;
     if (pageDwellMs >= PAGE_DWELL_THRESHOLD_MS && !pageVisitedToday.has(idx)) {
+      // Every reader of this set is a plain function call that looks at .size,
+      // not a template or a $: block — so the mutation is all that is needed.
+      // A self-assignment used to sit here claiming to drive reactivity; it
+      // does not (see the expander bug in statistics-summary-new.svelte).
       pageVisitedToday.add(idx);
-      // mutate-then-reassign so the reactivity downstream picks up the new size
-      pageVisitedToday = pageVisitedToday;
     }
   }
 
   let lastTrackerFlushTime = 0;
   let trackerIdleTime = 0;
+
+  // Persistent per-session record (unpause → pause stretch). We commit a row
+  // into the `session` IDB store on each pause / unmount if the stretch is
+  // long enough that it's worth recording. Kept separate from the in-memory
+  // `sessionStatistics` (which is book-open-lifetime cumulative, and can span
+  // many pauses).
+  const MIN_SESSION_SEC = 30;
+  let activeSessionStartTs = 0;
+  let activeSessionDateKey = '';
+  let activeSessionDurationSec = 0;
+  let activeSessionCharsRead = 0;
+
+  function startActiveSession(now: number) {
+    activeSessionStartTs = now;
+    activeSessionDateKey = getDateKey($startDayHoursForTracker$, new Date(now));
+    activeSessionDurationSec = 0;
+    activeSessionCharsRead = 0;
+  }
+
+  async function commitActiveSession() {
+    if (!activeSessionStartTs || activeSessionDurationSec < MIN_SESSION_SEC) {
+      activeSessionStartTs = 0;
+      return;
+    }
+    const endTs = Date.now();
+    const record = {
+      title: bookTitle,
+      startTs: activeSessionStartTs,
+      endTs,
+      durationSec: activeSessionDurationSec,
+      charsRead: activeSessionCharsRead,
+      dateKey: activeSessionDateKey,
+      ...(isPdfBook ? { sectionsRead: pageVisitedToday.size } : {})
+    };
+    activeSessionStartTs = 0;
+    try {
+      await database.appendSession(record);
+    } catch (error: any) {
+      logger.warn(`Failed to persist reading session: ${error?.message ?? error}`);
+    }
+  }
 
   const dispatch = createEventDispatcher<{
     trackerAvailable: void;
@@ -343,12 +436,16 @@
   const yomiObserver = new MutationObserver(handleYomiMutation);
   const dictionaryObserver = new MutationObserver(handleMutation);
 
+  /** Playback counter value at the previous tick, so ticks take deltas. */
+  let lastPlaybackCharacters = playbackCharacters$.getValue();
+
   const readingTracker$ = isTrackerPaused$.pipe(
     switchMap((isPaused) => {
       if (isPaused) {
         trackerIdleTime = 0;
 
         flushUpdates();
+        commitActiveSession();
 
         return NEVER;
       }
@@ -357,6 +454,8 @@
 
       lastTrackerFlushTime = now;
       lastTrackerTick = now;
+      lastPlaybackCharacters = playbackCharacters$.getValue();
+      startActiveSession(now);
 
       return interval(1000);
     }),
@@ -380,6 +479,24 @@
     ),
     reduceToEmptyString()
   );
+
+  /**
+   * Playback is reading, so it starts the clock.
+   *
+   * Before this, the tracker only ever started from the auto-start timer or a
+   * double-click on the tracker icon — and auto-start is off by default. Press
+   * play, listen for an hour, and nothing was recorded: the two flagship ways
+   * of consuming a book were the two the statistics never saw.
+   *
+   * A reader who switched tracking off on purpose keeps it off — that is what
+   * `userPausedTracking` is for. `wasTrackerPaused` cannot stand in for it: it
+   * starts `true` merely because nothing has started the tracker yet.
+   */
+  $: if ($playbackMode$ !== 'manual' && $isTrackerPaused$ && !userPausedTracking) {
+    isTrackerPaused$.next(false);
+  }
+
+  $: updateReadingPaces($readerRate$, $multiplier$, language, bookCharCount);
 
   $: hasReadingGoal = !!($readingGoal$.goalStartDate && todayKey >= $readingGoal$.goalStartDate);
 
@@ -448,6 +565,9 @@
   onDestroy(() => {
     yomiObserver.disconnect();
     dictionaryObserver.disconnect();
+    // Reader is closing — persist whatever session buffer is still open so a
+    // reader-close during active reading doesn't drop the last stretch.
+    commitActiveSession();
   });
 
   function handleYomiMutation() {
@@ -569,7 +689,7 @@
     trackingHistory.sort((t1, t2) => (t2.dateTimeKey > t1.dateTimeKey ? 1 : -1));
     sessionStatistics = { ...sessionStatistics };
 
-    updateTimeToFinishBook();
+    updateReadingPaces();
     flushUpdates();
   }
 
@@ -636,6 +756,11 @@
           bookCompletionStatistics = statisticEntry.completedData;
         }
       }
+
+      otherBooksStatistics = (await database.getStatisticsForTimeWindow('', '9')).filter(
+        (entry) => entry.title !== bookTitle
+      );
+      updateReadingPaces();
 
       dispatch('trackerAvailable');
     } catch ({ message }: any) {
@@ -745,11 +870,21 @@
       previousLastExploredCharCount = lastExploredCharCount;
       lastExploredCharCount = exploredCharCount;
 
+      // Playback delivers a known amount of text; reading position does not
+      // measure it (the follow-scroll corrects backwards and the delta goes
+      // negative). Take the engine's number for the per-mode split.
+      const playbackNow = playbackCharacters$.getValue();
+      const playbackDiff = Math.max(0, playbackNow - lastPlaybackCharacters);
+      lastPlaybackCharacters = playbackNow;
+      sampleEngine($playbackMode$, playbackDiff, elapsed);
+
       processStatistics(
         finalCharacterDiff,
         elapsed,
         lastTrackerTick,
-        now - lastTrackerFlushTime > 10000
+        now - lastTrackerFlushTime > 10000,
+        $playbackMode$,
+        playbackDiff
       );
     }
   }
@@ -780,12 +915,32 @@
     statisticObject: BooksDbStatistic,
     timeDiff: number,
     characterDiff: number,
-    lastStatisticModified: number
+    lastStatisticModified: number,
+    mode: PlaybackMode = 'manual',
+    playbackCharacterDiff = 0
   ) {
     const statistic = statisticObject;
 
     statistic.readingTime = Math.max(0, statistic.readingTime + timeDiff);
     statistic.charactersRead = Math.max(0, statistic.charactersRead + characterDiff);
+
+    // The playback share is accumulated separately, from what the engine says
+    // it delivered — the totals above still follow reading position, which is
+    // what every existing number and the reading-goal logic are built on.
+    if (mode === 'tts') {
+      if (timeDiff > 0) statistic.ttsSeconds = (statistic.ttsSeconds || 0) + timeDiff;
+      if (playbackCharacterDiff > 0) {
+        statistic.ttsCharacters = (statistic.ttsCharacters || 0) + playbackCharacterDiff;
+      }
+    } else if (mode === 'typewriter') {
+      if (timeDiff > 0) {
+        statistic.typewriterSeconds = (statistic.typewriterSeconds || 0) + timeDiff;
+      }
+      if (playbackCharacterDiff > 0) {
+        statistic.typewriterCharacters =
+          (statistic.typewriterCharacters || 0) + playbackCharacterDiff;
+      }
+    }
     statistic.lastReadingSpeed = statistic.readingTime
       ? Math.ceil((3600 * statistic.charactersRead) / statistic.readingTime)
       : 0;
@@ -804,17 +959,32 @@
     return statistic;
   }
 
-  function updateTimeToFinishBook() {
-    timeToFinishBook = sessionStatistics.lastReadingSpeed
-      ? toTimeString(
-          Math.max(
-            0,
-            Math.floor(
-              (bookCharCount - exploredCharCount) / (sessionStatistics.lastReadingSpeed / 3600)
-            )
-          )
-        )
-      : 'N/A';
+  function sampleEngine(mode: PlaybackMode, characters: number, seconds: number) {
+    // A longer gap is the machine waking from sleep, not a slow voice.
+    if (mode === 'manual' || seconds <= 0 || seconds > 10) return;
+    const key = `${mode}:${language}`;
+    const speed = mode === 'tts' ? $readerRate$ : $multiplier$;
+    enginePace$.next({
+      ...$enginePace$,
+      [key]: addEngineSample($enginePace$[key], characters, seconds, speed)
+    });
+  }
+
+  /** The arguments only tell Svelte when to call this again. */
+  function updateReadingPaces(..._changed: unknown[]) {
+    // Scanned pages and comics have next to no text to measure the rest by.
+    if (!bookCharCount || (isPdfBook && bookCharCount < 50 * (sectionData?.length || 0))) {
+      readingPaces = undefined;
+      return;
+    }
+    readingPaces = resolvePaces({
+      bookRows: [...statistics.values()],
+      otherRows: otherBooksStatistics,
+      ttsSample: $enginePace$[`tts:${language}`],
+      typewriterSample: $enginePace$[`typewriter:${language}`],
+      ttsRate: $readerRate$,
+      typewriterSpeed: $multiplier$
+    });
   }
 </script>
 
@@ -849,7 +1019,8 @@
       {currentReadingGoalStart}
       {currentReadingGoalEnd}
       {remainingTimeInReadingGoalWindow}
-      {timeToFinishBook}
+      {readingPaces}
+      {bookCharCount}
       {exploredCharCount}
       {lastExploredCharCount}
       {previousLastExploredCharCount}

@@ -2,7 +2,6 @@
   import {
     faChevronLeft,
     faChevronRight,
-    faClockRotateLeft,
     faFloppyDisk,
     faPause,
     faPlay,
@@ -10,21 +9,41 @@
     faSpinner,
     faTrash,
     faXmark,
-    type IconDefinition
+    type IconDefinition,
+    faLock
   } from '@fortawesome/free-solid-svg-icons';
   import type { TrackingHistory } from '$lib/components/book-reader/book-reading-tracker/book-reading-tracker';
   import {
     getChapterData,
     type SectionWithProgress
   } from '$lib/components/book-reader/book-toc/book-toc';
+  import {
+    secondsLeft,
+    type ReadingPace,
+    type ReadingPaces
+  } from '$lib/components/book-reader/finish-estimate';
+  import type { PlaybackMode } from '$lib/components/book-reader/playback-progress';
+  import { formatDuration } from '$lib/components/statistics/statistics-format';
   import { dialogManager } from '$lib/data/dialog-manager';
   import type { BooksDbStatistic } from '$lib/data/database/books-db/versions/books-db';
   import type { ReadingGoal } from '$lib/data/reading-goal';
   import { lastBlurredTrackerItems$, skipKeyDownListener$ } from '$lib/data/store';
   import { secondsToMinutes, toTimeString } from '$lib/functions/statistic-util';
-  import { caluclatePercentage, dummyFn } from '$lib/functions/utils';
+  import { caluclatePercentage, activateOnKeyup } from '$lib/functions/utils';
   import { createEventDispatcher, onMount } from 'svelte';
   import Fa from 'svelte-fa';
+  import { t } from '$lib/i18n';
+
+  // Section id keys are stable identifiers (used in equality checks
+  // throughout the template) — DO NOT translate them. `labelKey` maps
+  // each id to its display key resolved at render time.
+  const SECTION_LABEL_KEYS: Record<string, string> = {
+    '当前会话': 'tracker.section.session',
+    '今日': 'tracker.section.today',
+    '累计': 'tracker.section.allTime',
+    '已完成': 'tracker.section.completed',
+    '自动滚动': 'tracker.section.autoScroll'
+  };
 
   export let fontColor: string;
   export let backgroundColor: string;
@@ -38,7 +57,8 @@
   export let remainingTimeInReadingGoalWindow: string;
   export let wasTrackerPaused: boolean;
   export let canSaveStatistics: boolean;
-  export let timeToFinishBook: string;
+  export let readingPaces: ReadingPaces | undefined;
+  export let bookCharCount: number;
   export let sectionData: SectionWithProgress[];
   export let exploredCharCount: number;
   export let lastExploredCharCount: number;
@@ -63,16 +83,22 @@
   }>();
 
   const actions = [
-    { icon: faPlay, event: 'toggleTracker', title: '切换统计' },
-    { icon: faRepeat, event: 'updateCurrentLocation', title: '更新位置' },
-    { icon: faClockRotateLeft, event: 'freezeCurrentLocation', title: '切换冻结位置' },
-    { icon: faFloppyDisk, event: 'saveStatistics', title: '保存' }
+    { icon: faPlay, event: 'toggleTracker', titleKey: 'tracker.action.toggle' },
+    { icon: faRepeat, event: 'updateCurrentLocation', titleKey: 'tracker.action.updateLocation' },
+    { icon: faLock, event: 'freezeCurrentLocation', titleKey: 'tracker.action.freezeLocation' },
+    { icon: faFloppyDisk, event: 'saveStatistics', titleKey: 'tracker.action.save' }
   ];
 
   const trackingItemsPerPage = 15;
 
   let trackingHistoryIndex = 0;
-  let timeToFinishChapter = '';
+  let chapterCharactersLeft: number | undefined;
+
+  const ETA_ROWS: { mode: PlaybackMode; labelKey: string }[] = [
+    { mode: 'manual', labelKey: 'tracker.eta.manual' },
+    { mode: 'typewriter', labelKey: 'tracker.eta.typewriter' },
+    { mode: 'tts', labelKey: 'tracker.eta.tts' }
+  ];
 
   $: allStatistics = autoScrollerStatistics
     ? [
@@ -114,19 +140,10 @@
     if (sectionData) {
       const [mainChapters, chapterIndex] = getChapterData(sectionData);
       const currentChapter = mainChapters[chapterIndex];
-      const remainingCharacters =
+      chapterCharactersLeft =
         (currentChapter.startCharacter ?? 0) +
         (currentChapter.characters ?? 0) -
         (exploredCharCount ?? 0);
-
-      timeToFinishChapter = sessionStatistics.lastReadingSpeed
-        ? toTimeString(
-            Math.max(
-              0,
-              Math.floor(remainingCharacters / (sessionStatistics.lastReadingSpeed / 3600))
-            )
-          )
-        : 'N/A';
     }
 
     return () => {
@@ -134,6 +151,19 @@
       dialogManager.dialogs$.next([]);
     };
   });
+
+  /** Takes $t so the template re-renders when the language changes. */
+  function etaText(translate: typeof $t, pace: ReadingPace | null) {
+    if (!pace) return '—';
+    const about = pace.guess ? translate('tracker.eta.about') : '';
+    const book = about + formatDuration(secondsLeft(bookCharCount - exploredCharCount, pace));
+    return chapterCharactersLeft === undefined
+      ? book
+      : translate('tracker.eta.withChapter', {
+          book,
+          chapter: about + formatDuration(secondsLeft(chapterCharactersLeft, pace))
+        });
+  }
 
   function executeAction(event: string) {
     switch (event) {
@@ -166,7 +196,7 @@
   }
 
   function getActionIcon(
-    action: { icon: IconDefinition; event: string; title: string },
+    action: { icon: IconDefinition; event: string; titleKey: string },
     trackerPaused: boolean
   ) {
     if (action.event === 'toggleTracker') {
@@ -175,26 +205,43 @@
 
     return action.icon;
   }
+
+  function getActionLabelKey(
+    action: { event: string; titleKey: string },
+    trackerPaused: boolean,
+    frozen: boolean
+  ) {
+    switch (action.event) {
+      case 'toggleTracker':
+        return trackerPaused ? 'tracker.short.start' : 'tracker.short.pause';
+      case 'updateCurrentLocation':
+        return 'tracker.short.update';
+      case 'freezeCurrentLocation':
+        return frozen ? 'tracker.short.unlock' : 'tracker.short.lock';
+      default:
+        return action.titleKey;
+    }
+  }
 </script>
 
 <div class="flex items-center justify-between min-h-[60px] px-4">
   <div class="mr-4">
     {#if hadError}
-      上次更新失败
+      {$t('tracker.lastUpdateFailed')}
     {/if}
   </div>
   <div
     tabindex="0"
     role="button"
-    title="关闭统计菜单"
-    class="flex items-center hover:text-red-500 md:items-center"
+    title={$t('tracker.close')}
+    class="btn-icon hover-danger"
     on:click={() => dispatch('trackerMenuClosed')}
-    on:keyup={dummyFn}
+    on:keyup={activateOnKeyup}
   >
     <Fa icon={faXmark} />
   </div>
 </div>
-<div class="flex flex-1 flex-col overflow-auto p-4">
+<div class="flex flex-1 flex-col overflow-auto p-4 text-body">
   {#if currentReadingGoal}
     <div class="mb-6">
       {#if currentReadingGoal.timeGoal}
@@ -203,7 +250,7 @@
           currentReadingGoal.timeGoal
         )}
         <div>
-          {secondsToMinutes(currentTimeGoal)} / {secondsToMinutes(currentReadingGoal.timeGoal)} 分钟 ({timeGoalPercentage}%)
+          {$t('tracker.timeGoalRow', { used: secondsToMinutes(currentTimeGoal), goal: secondsToMinutes(currentReadingGoal.timeGoal), pct: timeGoalPercentage })}
         </div>
         <!-- eslint-disable-next-line svelte/no-unknown-style-directive-property -->
         <div class="w-full rounded-full h-2.5" style:background-Color={fontColor}>
@@ -220,7 +267,7 @@
           currentReadingGoal.characterGoal
         )}
         <div class="mt-4">
-          {currentCharacterGoal} / {currentReadingGoal.characterGoal} 字 ({characterGoalPercentage}%)
+          {$t('tracker.charGoalRow', { used: currentCharacterGoal, goal: currentReadingGoal.characterGoal, pct: characterGoalPercentage })}
         </div>
         <!-- eslint-disable-next-line svelte/no-unknown-style-directive-property -->
         <div class="w-full rounded-full h-2.5" style:background-Color={fontColor}>
@@ -234,7 +281,7 @@
         </div>
       {/if}
       <div class="grid grid-cols-[max-content,auto] gap-x-4 gap-y-2 mt-4">
-        <div>当前阅读目标:</div>
+        <div>{$t('tracker.currentReadingGoal')}</div>
         <div class="flex flex-col sm:block">
           <span>{currentReadingGoalStart}</span>
           {#if currentReadingGoalEnd && currentReadingGoalStart !== currentReadingGoalEnd}
@@ -242,7 +289,7 @@
             <span>{currentReadingGoalEnd}</span>
           {/if}
         </div>
-        <div>剩余时间:</div>
+        <div>{$t('tracker.timeRemaining')}</div>
         <div>
           {remainingTimeInReadingGoalWindow}
         </div>
@@ -253,33 +300,34 @@
     <div class="mb-7 last:mb-4">
       <div class="flex items-center">
         <div>
-          {statistic.id}
+          {$t(SECTION_LABEL_KEYS[statistic.id] ?? statistic.id)}
         </div>
         {#if statistic.id === '当前会话'}
           {#each actions as action (action.event)}
             {#if action.event !== 'saveStatistics' || (action.event === 'saveStatistics' && canSaveStatistics)}
-              <div
-                tabindex="0"
-                role="button"
-                class="ml-4 hover:text-red-500"
-                title={action.title}
+              <!-- Worded: ▶ ⟳ ⟲ alone left three unrelated actions to the
+                   tooltip, and ⟲ (lock the counted position) read as undo. -->
+              <button
+                type="button"
+                class="settings-btn ml-3"
+                title={$t(action.titleKey)}
                 on:click={() => executeAction(action.event)}
-                on:keyup={dummyFn}
               >
                 <Fa icon={getActionIcon(action, wasTrackerPaused)} />
-              </div>
+                {$t(getActionLabelKey(action, wasTrackerPaused, frozenPosition > -1))}
+              </button>
             {/if}
           {/each}
         {/if}
       </div>
-      <hr />
+      <hr class="border-current/20" />
       <div class="grid grid-cols-[max-content,auto] gap-x-4 gap-y-2">
         {#if statistic.id === '累计'}
-          <div class="mt-3">开始阅读日期:</div>
+          <div class="mt-3">{$t('tracker.startDate')}</div>
           <div class="mt-3">{bookStartDate}</div>
         {/if}
         {#if statistic.id === '已完成' && bookCompletionStatistics}
-          <div class="mt-3">完成日期:</div>
+          <div class="mt-3">{$t('tracker.completedDate')}</div>
           <div class="mt-3">{bookCompletionStatistics.dateKey}</div>
         {/if}
         <button
@@ -287,7 +335,7 @@
           class:mt-3={statistic.id !== '累计' && statistic.id !== '已完成'}
           on:click={() => handleBlurredKey('charactersRead')}
         >
-          {statistic.sectionsTotal ? '已读页数:' : '已读字数:'}
+          {$t(statistic.sectionsTotal ? 'tracker.pagesRead' : 'tracker.charsRead')}
         </button>
         <div
           role="button"
@@ -295,7 +343,7 @@
           class:blur={$lastBlurredTrackerItems$.has('charactersRead')}
           class:mt-3={statistic.id !== '累计' && statistic.id !== '已完成'}
           on:click={() => handleBlurredKey('charactersRead')}
-          on:keyup={dummyFn}
+          on:keyup={activateOnKeyup}
         >
           {#if statistic.sectionsTotal}
             {statistic.sectionsRead ?? 0} / {statistic.sectionsTotal}
@@ -304,95 +352,91 @@
           {/if}
         </div>
         <button class="text-left" on:click={() => handleBlurredKey('lastReadingSpeed')}>
-          阅读速度:
+          {$t('tracker.speed')}
         </button>
         <div
           role="button"
           tabindex="0"
           class:blur={$lastBlurredTrackerItems$.has('lastReadingSpeed')}
           on:click={() => handleBlurredKey('lastReadingSpeed')}
-          on:keyup={dummyFn}
+          on:keyup={activateOnKeyup}
         >
           {statistic.lastReadingSpeed} / h
         </div>
         <button class="text-left" on:click={() => handleBlurredKey('readingTime')}>
-          阅读时间:
+          {$t('tracker.readingTime')}
         </button>
         <div
           role="button"
           tabindex="0"
           class:blur={$lastBlurredTrackerItems$.has('readingTime')}
           on:click={() => handleBlurredKey('readingTime')}
-          on:keyup={dummyFn}
+          on:keyup={activateOnKeyup}
         >
           {toTimeString(statistic.readingTime)}
         </div>
         {#if statistic.id === '当前会话'}
-          <button class="text-left" on:click={() => handleBlurredKey('finishETA')}>
-            预计读完本书:
-          </button>
-          <div
-            role="button"
-            tabindex="0"
-            class:blur={$lastBlurredTrackerItems$.has('finishETA')}
-            on:click={() => handleBlurredKey('finishETA')}
-            on:keyup={dummyFn}
-          >
-            {timeToFinishBook}
-          </div>
-          {#if timeToFinishChapter}
-            <button class="text-left" on:click={() => handleBlurredKey('finishChapterETA')}>
-              预计读完本章:
-            </button>
-            <div
-              role="button"
-              tabindex="0"
-              class:blur={$lastBlurredTrackerItems$.has('finishChapterETA')}
-              on:click={() => handleBlurredKey('finishChapterETA')}
-              on:keyup={dummyFn}
-            >
-              {timeToFinishChapter}
-            </div>
+          {#if readingPaces}
+            {#each ETA_ROWS as row (row.mode)}
+              {@const pace = readingPaces[row.mode]}
+              <button class="text-left" on:click={() => handleBlurredKey('finishETA')}>
+                {$t(row.labelKey)}
+              </button>
+              <div
+                role="button"
+                tabindex="0"
+                title={pace
+                  ? pace.guess
+                    ? $t('tracker.eta.guessHint')
+                    : undefined
+                  : $t('tracker.eta.noneHint')}
+                class:blur={$lastBlurredTrackerItems$.has('finishETA')}
+                on:click={() => handleBlurredKey('finishETA')}
+                on:keyup={activateOnKeyup}
+              >
+                {etaText($t, pace)}
+              </div>
+            {/each}
           {/if}
 
-          <div class="mt-3">当前位置:</div>
+          <div class="mt-3">{$t('tracker.currentPos')}</div>
           <div class="mt-3">{lastExploredCharCount}</div>
-          <div>上次位置</div>
+          <div>{$t('tracker.lastPos')}</div>
           <div>{previousLastExploredCharCount}</div>
           {#if frozenPosition > -1}
-            <div>冻结位置</div>
+            <div>{$t('tracker.frozenPos')}</div>
             <div>{frozenPosition}</div>
           {/if}
         {/if}
       </div>
       {#if statistic.id === '当前会话' && trackingHistoryItems.length}
         <details class="mt-3 mr-4">
-          <summary class="cursor-pointer">最近历史</summary>
+          <summary class="cursor-pointer">{$t('tracker.recentHistory')}</summary>
           <div class="grid grid-cols-[repeat(4,max-content)] gap-x-8 items-center">
             {#each trackingHistoryItems as trackingHistoryItem (trackingHistoryItem.id)}
               <div>{trackingHistoryItem.dateTimeKey}</div>
               <div
                 class:text-green-500={trackingHistoryItem.timeDiff > 0}
-                class:text-red-500={trackingHistoryItem.timeDiff < 0}
+                class:text-danger={trackingHistoryItem.timeDiff < 0}
               >
                 {trackingHistoryItem.timeDiff}
               </div>
               <div
                 class:text-green-500={trackingHistoryItem.characterDiff > 0}
-                class:text-red-500={trackingHistoryItem.characterDiff < 0}
+                class:text-danger={trackingHistoryItem.characterDiff < 0}
               >
                 {trackingHistoryItem.characterDiff}
               </div>
               <div class="flex">
                 <button
-                  title="撤销项目"
-                  class="hover:text-red-500"
+                  title={$t('tracker.undoItem')}
+                  class="btn-icon btn-icon-sm hover-danger"
                   on:click={() => dispatch('revertStatistic', trackingHistoryItem)}
                 >
                   <Fa icon={faTrash} />
                 </button>
                 <div
-                  title="已保存到数据库"
+                  title={$t('tracker.savedToDb')}
                   class="ml-4 cursor-not-allowed"
                   class:text-green-500={trackingHistoryItem.saved}
                 >
@@ -403,19 +447,17 @@
           </div>
           <div class="flex justify-between mt-3">
             <button
-              title={currentTrackingHistoryIndex === 0 ? '' : '上一页'}
+              title={currentTrackingHistoryIndex === 0 ? '' : $t('tracker.prevPage')}
+              class="btn-icon"
               disabled={currentTrackingHistoryIndex === 0}
-              class:opacity-50={currentTrackingHistoryIndex === 0}
-              class:cursor-not-allowed={currentTrackingHistoryIndex === 0}
               on:click={() => (trackingHistoryIndex -= 1)}
             >
               <Fa icon={faChevronLeft} />
             </button>
             <button
-              title={hasNextPage ? '下一页' : ''}
+              title={hasNextPage ? $t('tracker.nextPage') : ''}
+              class="btn-icon"
               disabled={!hasNextPage}
-              class:opacity-50={!hasNextPage}
-              class:cursor-not-allowed={!hasNextPage}
               on:click={() => (trackingHistoryIndex += 1)}
             >
               <Fa icon={faChevronRight} />

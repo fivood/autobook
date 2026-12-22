@@ -1,9 +1,20 @@
 <script lang="ts">
+  import {
+    faBook,
+    faCalendarDays,
+    faChartPie,
+    faClock,
+    faGaugeHigh,
+    faHighlighter,
+    faUserPen
+  } from '@fortawesome/free-solid-svg-icons';
+  import SubNavSidebar from '$lib/components/page-header/sub-nav-sidebar.svelte';
   import StatisticsContent from '$lib/components/statistics/statistics-content.svelte';
   import StatisticsHeader from '$lib/components/statistics/statistics-header.svelte';
   import StatisticsSettings from '$lib/components/statistics/statistics-settings.svelte';
   import {
     StatisticsRangeTemplate,
+    StatisticsTab,
     type StatisticsDateChange,
     preFilteredTitlesForStatistics$,
     statisticsActionInProgress$
@@ -15,6 +26,7 @@
     lastStatisticsEndDate$,
     lastStatisticsRangeTemplate$,
     lastStatisticsStartDate$,
+    lastStatisticsTab$,
     startDayHoursForTracker$
   } from '$lib/data/store';
   import {
@@ -35,6 +47,18 @@
   );
 
   let showStatisticsSettings = false;
+
+  // `key` is the stored value (the enum carries the Chinese literals that end
+  // up in localStorage); only `labelKey` goes through $t.
+  const tabs = [
+    { key: StatisticsTab.MAIN, labelKey: 'stats.tab.main', icon: faGaugeHigh },
+    { key: StatisticsTab.SUMMARY, labelKey: 'stats.tab.summary', icon: faCalendarDays },
+    { key: StatisticsTab.BOOKS, labelKey: 'stats.tab.books', icon: faBook },
+    { key: StatisticsTab.AUTHORS, labelKey: 'stats.tab.authors', icon: faUserPen },
+    { key: StatisticsTab.SESSIONS, labelKey: 'stats.tab.sessions', icon: faClock },
+    { key: StatisticsTab.YEAR, labelKey: 'stats.tab.year', icon: faChartPie },
+    { key: StatisticsTab.HIGHLIGHTS, labelKey: 'stats.tab.highlights', icon: faHighlighter }
+  ];
 
   $: if ($lastStatisticsRangeTemplate$ || $lastStartDayOfWeek$ > -1) {
     tick().then(() => setSelectedStatisticsDays());
@@ -119,6 +143,14 @@
         ({ dateString: $lastStatisticsEndDate$ } = advanceDateDays(referenceDate, -1));
         break;
       }
+      case StatisticsRangeTemplate.ALL: {
+        // 「全部」= 从 2000-01-01 到今天。选一个显著早于任何真实数据的起点，
+        // 让过滤器实际上不筛掉任何东西。用户 IDB 里有更早的数据可以走
+        // 自定义范围。
+        $lastStatisticsStartDate$ = '2000-01-01';
+        $lastStatisticsEndDate$ = getDateString(referenceDate);
+        break;
+      }
       default:
         break;
     }
@@ -127,14 +159,21 @@
 
 <StatisticsHeader currentBookId={$currentBookId$} bind:showStatisticsSettings />
 
-<div class="{pxScreen} flex flex-col pt-16 h-full xl:pt-14">
-  <StatisticsContent />
+<!-- min-h, not h: with a fixed height the tabs overflow this box, and the
+     overflow's last margin is not scrollable, so the final card sat cut off
+     against the window's bottom edge. -->
+<div class="flex min-h-full pt-10">
+  <SubNavSidebar items={tabs} bind:active={$lastStatisticsTab$} />
+  <div class="{pxScreen} flex min-w-0 flex-1 flex-col pt-6 pb-8 xl:pt-4">
+    <StatisticsContent />
+  </div>
 </div>
 
 {#if showStatisticsSettings}
   <div
-    class="writing-horizontal-tb fixed top-0 right-0 z-[60] flex h-full w-full max-w-xl flex-col justify-between bg-gray-700 text-white"
-    in:fly|local={{ x: 100, duration: 100, easing: quintInOut }}
+    class="writing-horizontal-tb fixed top-0 left-0 z-[60] flex h-full w-full max-w-xl flex-col justify-between border-r border-current/10"
+    style="color:var(--font-color);background:var(--background-color);"
+    in:fly|local={{ x: -100, duration: 100, easing: quintInOut }}
     use:clickOutside={() => {
       if (!$statisticsActionInProgress$) {
         showStatisticsSettings = false;
