@@ -53,7 +53,7 @@
     "@fortawesome/free-solid-svg-icons": "7.2.0",
     "@paddleocr/paddleocr-js": "^0.4.2",
     "@popperjs/core": "2.11.8",
-    "@tauri-apps/api": "^2.1.0",
+    "@tauri-apps/api": "~2.11.0",
     "@tauri-apps/plugin-dialog": "^2.7.1",
     "@tauri-apps/plugin-fs": "^2.5.1",
     "@tauri-apps/plugin-http": "~2.5.9",
