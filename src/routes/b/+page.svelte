@@ -151,7 +151,7 @@
   import BookCompletionConfetti from '$lib/components/book-reader/book-completion-confetti/book-completion-confetti.svelte';
   import BookReaderHeader from '$lib/components/book-reader/book-reader-header.svelte';
   import { goBack } from '$lib/functions/back-nav';
-  import BookTextEditorDialog from '$lib/components/book-reader/book-text-editor-dialog.svelte';
+  import BookTextEditor from '$lib/components/book-reader/book-text-editor.svelte';
   import PdfOcrBanner from '$lib/components/book-reader/pdf-ocr-banner.svelte';
   import OcrDoneBanner from '$lib/components/book-reader/ocr-done-banner.svelte';
   import PdfPageContextMenu from '$lib/components/book-reader/pdf-page-context-menu.svelte';
@@ -272,12 +272,7 @@
   } from '$lib/components/book-reader/playback-progress';
   import { detectLanguage } from '$lib/functions/file-loaders/detect-language';
   import { ttsIndexToCalculatorIndex } from '$lib/components/book-reader/tts-calculator-index';
-  import {
-    formatTextSource,
-    getEditableTextFormat,
-    recoverTextSource,
-    type EditableTextFormat
-  } from '$lib/functions/file-loaders/text-source';
+  import { getEditableTextFormat } from '$lib/functions/file-loaders/text-source';
   import {
     STAGE_LABELS,
     type LoadProgress
@@ -402,12 +397,7 @@
   $: bannerReserve = bannerStackHeight
     ? Math.round(bannerStackHeight + convertRemToPixels(window, BANNER_TOP_REM + 0.5 - 2))
     : 0;
-  let bookTextEditorOpen = false;
-  let bookTextEditorSaving = false;
-  let bookTextEditorSource = '';
-  let bookTextEditorOriginal: string | undefined;
-  let bookTextEditorRecovered = false;
-  let bookTextEditorFormat: EditableTextFormat = 'markdown';
+  let bookTextEditor: BookTextEditor | undefined;
   let dictPopupOpen = false;
   // The lookup card's backdrop eats clicks, but shortcuts still open these
   // panels behind it — the card then hung over the full-screen gallery.
@@ -2560,106 +2550,6 @@ ${$t('reader.ttsFailed.hint')}`
       });
   }
 
-  function openBookTextEditor() {
-    const book = $rawBookData$;
-    if (!book) return;
-    const format = getEditableTextFormat(book);
-    if (!format) return;
-    // Vault-synced books are read-only here: the file is authoritative, so the
-    // next scan would overwrite whatever was typed in.
-    if (book.sourcePath) {
-      dialogManager.dialogs$.next([
-        {
-          component: MessageDialog,
-          props: {
-            title: tImmediate('bookEditor.saveFailedTitle'),
-            message: tImmediate('vaultSync.editDisabled')
-          }
-        }
-      ]);
-      return;
-    }
-
-    pauseTracker();
-    showHeader = false;
-    bookTextEditorFormat = format;
-    bookTextEditorRecovered = typeof book.sourceText !== 'string';
-    bookTextEditorSource = book.sourceText ?? recoverTextSource(book.elementHtml || '', format);
-    bookTextEditorOriginal = book.sourceTextOriginal;
-    bookTextEditorOpen = true;
-  }
-
-  async function saveBookTextSource(source: string) {
-    const visibleBook = $rawBookData$;
-    if (!visibleBook || bookTextEditorSaving) return;
-
-    bookTextEditorSaving = true;
-    try {
-      const current = await database.getData(visibleBook.id);
-      if (!current) throw new Error('Book data is no longer available');
-
-      const format = getEditableTextFormat(current);
-      if (!format) throw new Error('Only Markdown and TXT books can be edited');
-
-      const currentSource =
-        current.sourceText ?? recoverTextSource(current.elementHtml || '', format);
-      const formatted = formatTextSource(source, format);
-      const now = Date.now();
-      const updated: BooksDbBookData = {
-        ...current,
-        sourceText: source,
-        sourceTextOriginal: current.sourceTextOriginal ?? currentSource,
-        elementHtml: formatted.elementHtml,
-        characters: formatted.characters,
-        sections: formatted.sections,
-        lastBookModified: now
-      };
-
-      const shouldWriteExternal =
-        !!externalStorageHandler &&
-        (!!updated.storageSource ||
-          $autoReplication$ === AutoReplicationType.Up ||
-          $autoReplication$ === AutoReplicationType.All);
-
-      // For an external-storage book, write the canonical bookdata archive
-      // before updating the local cache. This prevents a stale disk copy from
-      // winning on the next launch if the external write fails.
-      if (shouldWriteExternal && externalStorageHandler) {
-        const { id: _id, ...externalBookData } = updated;
-        externalStorageHandler.startContext({
-          id: updated.id,
-          title: updated.title,
-          imagePath: updated.coverImage
-        });
-        await externalStorageHandler.saveBook(externalBookData, true);
-      }
-
-      const db = await database.db;
-      await db.put('data', updated);
-      evictFormattedBookCache();
-      bookTextEditorOpen = false;
-
-      // Recreate the reader's section managers and text indexes from the new
-      // source. The route is client-only, so a local reload is deterministic
-      // and avoids leaving stale highlight/range objects alive.
-      window.location.reload();
-    } catch (error: any) {
-      dialogManager.dialogs$.next([
-        {
-          component: MessageDialog,
-          props: {
-            title: tImmediate('bookEditor.saveFailedTitle'),
-            message: tImmediate('bookEditor.saveFailed', {
-              error: error?.message || String(error)
-            })
-          }
-        }
-      ]);
-    } finally {
-      bookTextEditorSaving = false;
-    }
-  }
-
   function scheduleReplication(dataType: StorageDataType) {
     if (upSyncEnabled) {
       const toReplicate = isReplicating ? dataToReplicateQueue : dataToReplicate;
@@ -2761,7 +2651,7 @@ ${$t('reader.ttsFailed.hint')}`
       bookTitle={$rawBookData$?.title ?? ''}
       {hasBookmarkData}
       bind:isBookmarkScreen
-      on:editTextClick={openBookTextEditor}
+      on:editTextClick={() => bookTextEditor?.open()}
       on:tocClick={() => {
         pauseTracker();
 
@@ -2996,18 +2886,16 @@ ${$t('reader.ttsFailed.hint')}`
   />
 {/if}
 
-{#if bookTextEditorOpen && $rawBookData$}
-  <BookTextEditorDialog
-    bookTitle={$rawBookData$.title}
-    source={bookTextEditorSource}
-    originalSource={bookTextEditorOriginal}
-    format={bookTextEditorFormat}
-    recoveredFromHtml={bookTextEditorRecovered}
-    saving={bookTextEditorSaving}
-    on:save={({ detail }) => saveBookTextSource(detail.source)}
-    on:cancel={() => (bookTextEditorOpen = false)}
-  />
-{/if}
+<BookTextEditor
+  bind:this={bookTextEditor}
+  book={$rawBookData$}
+  {externalStorageHandler}
+  on:open={() => {
+    pauseTracker();
+    showHeader = false;
+  }}
+  on:saved={evictFormattedBookCache}
+/>
 
 <ReaderHighlights
   sections={$sectionData$ || []}
