@@ -1,6 +1,6 @@
 # AutoBook 项目规范
 
-AutoBook 是一个双端电子书阅读器：桌面 Tauri 应用（本目录）+ 手机/iPad PWA（`mobile-typewriter/`，部署在 book.fivood.com）。
+AutoBook 是一个桌面电子书阅读器（Tauri，在 `desktop` 分支开发）。本分支另有手机/iPad PWA（`mobile-typewriter/`，部署在 book.fivood.com），不追平桌面端。
 
 **分支分工（2026-07 起，main 已废弃不用）**：
 - `desktop` — 桌面客户端开发。发版打 `vX.Y.Z` tag（tag 触发 CI，不认分支）
@@ -38,7 +38,7 @@ ESLint 走「少而准」路线，只开确实咬过这个仓库的规则，**�
 
 - **注释只写代码本身表达不了的约束和原因**（为什么这么做、什么坑逼出来的），不写「下一行在干什么」。这个仓库的长注释块都是踩坑记录，延续这个风格
 - `as any` / `@ts-ignore` 必须带注释说明原因（参考 `load-pdf.ts` 里对 pdfjs 类型漂移的处理）
-- **不要往巨石文件里继续堆代码**。当前最大的三个：`settings-content.svelte`（~3100 行）、`b/+page.svelte`（~2700 行）、PWA `+page.svelte`（~1500 行）。给它们加功能时优先拆出子组件/模块
+- **不要往巨石文件里继续堆代码**。当前最大的三个：`settings-content.svelte`、`b/+page.svelte`、PWA `+page.svelte`。给它们加功能时优先拆出子组件/模块
 - UI 文案用中文；按钮 `title` 里带快捷键提示（如「减速 (D)」）
 - 错误要么上抛、要么给用户可见反馈（dialog / banner），best-effort 的静默失败必须注释
 
@@ -58,10 +58,6 @@ ESLint 走「少而准」路线，只开确实咬过这个仓库的规则，**�
 
 ## 发版流程
 
-桌面（在 `desktop` 分支上）：
-1. 版本号改三处：`package.json`、`src-tauri/tauri.conf.json`（version + 窗口 title）、`src-tauri/Cargo.toml`
-2. `CHANGELOG.md` 顶部加 `## X.Y.Z` 条目：中文、写根因和修法，不只写现象（CI 用它做 release body）
-3. 提交后 `git tag -a vX.Y.Z` 并推送分支 + tag —— CI 全托管（构建、签名、建 release、latest.json），**不要本地 build 或手动 gh release**
-4. 验证：`gh run watch` 或 `curl https://updates.fivood.com/latest.json`
+桌面：只在 `desktop` 分支上发，步骤以该分支 `CLAUDE.md` 的「发版流程」为准，不要按本分支的文件发版。
 
 PWA：推 `release/1.6.0` 即部署，无版本仪式。
