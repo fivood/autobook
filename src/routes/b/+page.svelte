@@ -2447,6 +2447,7 @@ ${$t('reader.ttsFailed.hint')}`
     hlEditTarget = hl;
     hlMemoSelectedText = hl.text;
     hlMemoText = hl.memo;
+    hlMemoTags = hl.tags || [];
     skipKeyDownListener$.next(true);
     hlMemoDialogOpen = true;
   }

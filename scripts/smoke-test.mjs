@@ -14,7 +14,8 @@
  * cannot take a snapshot first.
  *
  * Every reader scenario runs once per view mode (`SMOKE_VIEW=continuous` or
- * `=paginated` to run one). They used to run in scroll mode only — and one of
+ * `=paginated` to run one; `SMOKE_ONLY=<part of a name>` runs just those
+ * scenarios, for the self-check of a new one). They used to run in scroll mode only — and one of
  * them quietly forced it — so "the suite is green" said nothing about the
  * paginated reader, which has its own key handling, bookmarking and layout.
  */
@@ -1885,6 +1886,65 @@ async function highlightsUseBookOffsets(bookId) {
 }
 
 /**
+ * Regression (found 2026-12-22): 编辑备注 from the highlight sidebar opened the
+ * dialog without the highlight's tags, so saving wiped them — or wrote the
+ * tags of whichever highlight was edited before it.
+ */
+async function sidebarMemoEditKeepsTags(bookId) {
+  const highlights = (body) => session.evaluate(`new Promise((r) => {
+    const q = indexedDB.open('books');
+    q.onsuccess = () => {
+      const store = q.result.transaction('highlight', 'readwrite').objectStore('highlight');
+      const id = ${bookId};
+      ${body}
+    };
+  })`);
+  const clear = `store.openCursor().onsuccess = (ev) => {
+        const c = ev.target.result;
+        if (!c) return r(1);
+        if (c.value.dataId === id) c.delete();
+        c.continue();
+      };`;
+  await highlights(clear);
+  const hlId = await highlights(`const now = Date.now();
+      store.add({ dataId: id, bookTitle: '', startOffset: 0, endOffset: 3, text: '侧栏条', memo: '旧备注',
+        tags: ['伏笔', '叙事'], color: '1', createdAt: now, lastModified: now }).onsuccess = (ev) => r(ev.target.result);`);
+  try {
+    await goto(`/b?id=${bookId}`, READER_READY);
+    await session.waitFor(laidOut(), { label: 'the book to lay out' });
+    await pause(800);
+    await showReaderMenu('高亮笔记');
+    await session.evaluate(`(() => {
+      [...document.querySelectorAll('[title="高亮笔记"]')].find((e) => e.getBoundingClientRect().width > 0).click();
+      return 1;
+    })()`);
+    await pause(700);
+    const shown = await session.evaluate(`(() => {
+      const edit = document.querySelector('[title="编辑备注"]');
+      if (!edit) return null;
+      edit.click();
+      return new Promise((r) => setTimeout(() => {
+        const input = document.querySelector('[placeholder^="标签，"]');
+        const save = [...document.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith('保存 (Ctrl+Enter)'));
+        const value = input && input.value;
+        save?.click();
+        r({ value });
+      }, 400));
+    })()`);
+    if (!shown) throw new Error('the sidebar has no 编辑备注 button');
+    await pause(700);
+    const saved = await highlights(`store.get(${hlId}).onsuccess = (ev) => r(ev.target.result);`);
+    const tags = (saved?.tags || []).join(' ');
+    if (tags !== '伏笔 叙事') {
+      throw new Error(`saving an untouched memo left tags "${tags}" (dialog showed "${shown.value}")`);
+    }
+    return `标签还在：${tags}`;
+  } finally {
+    await highlights(clear);
+  }
+}
+
+/**
  * Regression (1.59.0 usage test): with the reading-settings drawer open, Esc
  * did nothing and V started the voice behind it. Pinned to SAPI so a missed
  * block actually starts speaking (see ttsLeavesTextAlone).
@@ -2413,6 +2473,7 @@ try {
     ['目录：章首位置和页脚同一口径', tocStartMatchesFooter],
     ['笔记跳转：横排/竖排高亮都落在屏幕内', highlightJumpLandsOnScreen, { modes: SCROLL }],
     ['高亮：按全书偏移存取，分页也画得出、跳转会闪', highlightsUseBookOffsets],
+    ['高亮：从侧栏改备注不丢标签', sidebarMemoEditKeepsTags, { modes: ONCE }],
     ['设置抽屉：V 不在后台朗读，Esc 关闭并还焦点', settingsDrawerOwnsItsKeys],
     ['书库：右键删除→取消后回到普通模式', deleteCancelLeavesSelectMode, { modes: ONCE }],
     ['书库：没搜到时不显示导入提示', searchMissIsNotAnEmptyLibrary, { modes: ONCE }],
@@ -2430,6 +2491,7 @@ try {
     console.log(`  — ${MODE_LABEL[m] || m} —`);
     for (const [name, run, opts = {}] of SCENARIOS) {
       const modes = opts.modes ?? MODES;
+      if (process.env.SMOKE_ONLY && !name.includes(process.env.SMOKE_ONLY)) continue;
       if (modes === ONCE ? m !== MODES[0] : !modes.includes(m)) continue;
       // Each scenario starts from the user's settings, not from whatever the
       // previous one pinned: a 1s auto-bookmark left behind by one scenario
