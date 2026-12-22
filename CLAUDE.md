@@ -14,7 +14,7 @@ AutoBook 是一个桌面电子书阅读器（Tauri，本仓库本分支）。另
 **分支分工（2026-07 起，main 已废弃不用）**：
 - `desktop` — 桌面客户端开发。发版打 `vX.Y.Z` tag（tag 触发 CI，不认分支）
 - `release/1.6.0` — PWA / web 端。push 即触发 Cloudflare Pages 生产部署（生产分支绑定就是它，别改名）
-- **PWA 源码（`mobile-typewriter/`）只在 `release/1.6.0` 上**。这个分支上曾经也有一份，但从 2026-07-02 起就没人动过，2026-08-05 删掉了，留着只会让人（和 dev server）跑错目录。真要改 PWA 就切分支或另开 worktree
+- **PWA 源码（`mobile-typewriter/`）只在 `release/1.6.0` 上**。真要改 PWA 就切分支或另开 worktree
 
 ## 目录结构
 
@@ -56,8 +56,8 @@ ESLint 走「少而准」路线，只开确实咬过这个仓库的规则，**�
 
 - **注释只写代码本身表达不了的约束和原因**（为什么这么做、什么坑逼出来的），不写「下一行在干什么」。这个仓库的长注释块都是踩坑记录，延续这个风格
 - `as any` / `@ts-ignore` 必须带注释说明原因（参考 `load-pdf.ts` 里对 pdfjs 类型漂移的处理）
-- **不要往巨石文件里继续堆代码**。当前最大的三个：`settings-content.svelte`（~3100 行）、`b/+page.svelte`（~2700 行）、PWA `+page.svelte`（~1500 行）。给它们加功能时优先拆出子组件/模块
-- UI 文案用中文；按钮 `title` 里带快捷键提示（如「减速 (D)」）
+- **不要往巨石文件里继续堆代码**。当前最大的三个：`b/+page.svelte`、`manage/+page.svelte`、`translate/+page.svelte`。给它们加功能时优先拆出子组件/模块
+- UI 文案走 i18n，zh 是原文，en / ja 同步补齐（见上面 `i18n-keys-test.ts` 一段）；按钮 `title` 里带快捷键提示（如「减速 (D)」）
 - 错误要么上抛、要么给用户可见反馈（dialog / banner），best-effort 的静默失败必须注释
 
 ## 架构约定（违反会出数据 bug）
@@ -73,7 +73,7 @@ ESLint 走「少而准」路线，只开确实咬过这个仓库的规则，**�
 - **AI 检索的 chunk 偏移必须是真实偏移**。`chunkBookText` 的 `startChar` 是防剧透闸门的依据（`retrieveSpoilerSafe` 靠它筛掉读者还没读到的段落），不是记账字段。别再用「`split(/\n+/)` 再按 `para.length + 1` 累加游标」推算——`htmlToPlaintext` 在块级元素前后各发一个 `\n`，每个空行间隔就丢一个字符，实测 400 段偏 1.45%，而且方向是**偏小**：还没读到的内容会显得更靠前，直接穿过闸门
 - **不要按 `.tw-c` span 索引定位字符**。打字机现在只包装 frontier 所在的那一段，全书 span 不存在了；而且这条老路径本身就漏掉未包装的 `\n`，包装前后取到的索引不一致。一律走普通 text-node 遍历，包装与否结果相同
 - 打字机是**块级增量**的：未读到的段落整段 `.tw-block-hidden`，只有 frontier 那段逐字包装，走过就拆回纯文本。给它加功能时别退回「一次性包装全书」（30 万字实测冻结 1.3 秒 + 常驻 30 万 span）
-- blob 类 TTS 引擎（SAPI / 自定义 HTTP / Kokoro）统一继承 `BlobAutoReader`，子类只实现 `synthesize()`。语速由 `synthesisHonorsRate` 决定走合成侧还是 `playbackRate` —— **两边都设会叠乘**（WinRT 曾经 1.5 倍速实际放成 2.25 倍）
+- blob 类 TTS 引擎（SAPI / 自定义 HTTP / Kokoro / Edge）统一继承 `BlobAutoReader`，子类只实现 `synthesize()`。语速由 `synthesisHonorsRate` 决定走合成侧还是 `playbackRate` —— **两边都设会叠乘**（WinRT 曾经 1.5 倍速实际放成 2.25 倍）
 
 ## UI 交互规范
 
@@ -191,8 +191,6 @@ npm run smoke              # 另一个 shell
   冒烟套件不划算，手动构造过一次就够了
 - 换书时高亮残留——真实触发要靠两本书之间的**前进/后退**（SPA 导航才不会走
   dispose），而症状是个瞬态。写出来大概率是个 flaky 用例，比没有更糟
-
-自检过：把书签那个修复临时退回去，套件立刻红（`4000 → 4000`），改回来又绿。
 
 几条踩过的：
 
