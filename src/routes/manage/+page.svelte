@@ -1,19 +1,11 @@
 <script lang="ts">
   import { browser } from '$app/environment';
   import { goto } from '$app/navigation';
-  import {
-    faBoxArchive,
-    faBoxOpen,
-    faCalendarXmark,
-    faChartLine,
-    faCheck,
-    faCloudArrowUp,
-    faSquareCheck,
-    faSquareMinus,
-    faTrash,
-    faFolderMinus,
-    faFileArrowDown
-  } from '@fortawesome/free-solid-svg-icons';
+  import { faFileArrowDown, faSquareCheck, faSquareMinus } from '@fortawesome/free-solid-svg-icons';
+  import type { BookActions } from '$lib/components/book-card/book-actions';
+  import BookContextMenu from '$lib/components/book-card/book-context-menu.svelte';
+  import BookSelectionBar from '$lib/components/book-card/book-selection-bar.svelte';
+  import LibraryToast from '$lib/components/book-card/library-toast.svelte';
   import BookCardList from '$lib/components/book-card/book-card-list.svelte';
   import FolderSidebar from '$lib/components/library-folders/folder-sidebar.svelte';
   import {
@@ -115,10 +107,6 @@
   } from 'rxjs';
   import { onDestroy, onMount, tick } from 'svelte';
   import Fa from 'svelte-fa';
-  import { fly } from 'svelte/transition';
-  import { clickOutside } from '$lib/functions/use-click-outside';
-  import { keepInViewport } from '$lib/functions/use-keep-in-viewport';
-  import { activateOnKeyup } from '$lib/functions/utils';
 
   const booksAreLoading$ = database.listLoading$.pipe(map((isLoading) => isLoading));
 
@@ -386,33 +374,10 @@
     );
   }
 
-  let toastMessage = '';
-  let toastVisible = false;
-  let toastUndo: (() => void | Promise<void>) | null = null;
-  let toastTimer: ReturnType<typeof setTimeout> | undefined;
+  let toast: LibraryToast | undefined;
 
-  /** A toast with an undo stays up longer — 1.8s is not enough to read a
-   *  message, decide, and reach the button. */
   function flashToast(message: string, undo?: () => void | Promise<void>) {
-    toastMessage = message;
-    toastUndo = undo ?? null;
-    toastVisible = true;
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(
-      () => {
-        toastVisible = false;
-        toastUndo = null;
-      },
-      undo ? 6000 : 1800
-    );
-  }
-
-  async function runToastUndo() {
-    const undo = toastUndo;
-    toastVisible = false;
-    toastUndo = null;
-    clearTimeout(toastTimer);
-    await undo?.();
+    toast?.flash(message, undo);
   }
 
   function bookmarkToProgress(
@@ -600,15 +565,15 @@
    * surprise next to 删除.
    */
   let contextMenu: { x: number; y: number; ids: BookCardId[] } | null = null;
-  /** 加入分类 expanded in the right-click menu. */
-  let contextMenuFoldersOpen = false;
+  $: contextMenuIsPdf =
+    !!contextMenu &&
+    ($bookCards$ || []).some((c) => c.id === contextMenu?.ids[0] && cardBookFormat(c) === 'pdf');
 
   function openContextMenu(id: BookCardId, x: number, y: number) {
     if (selectMode && !selectedBookIds.has(id)) {
       selectedBookIds = new Set([id]);
       selectionAnchorId = id;
     }
-    contextMenuFoldersOpen = false;
     // Kept inside the window by use:keepInViewport, from the menu's real size.
     contextMenu = { x, y, ids: selectMode ? Array.from(selectedBookIds) : [id] };
   }
@@ -617,11 +582,22 @@
     contextMenu = null;
   }
 
-  function runFromContextMenu(action: (ids: BookCardId[]) => unknown) {
-    const ids = contextMenu?.ids ?? [];
-    contextMenu = null;
-    action(ids);
-  }
+  const bookActions: BookActions = {
+    // Leaves multi-select first: in it, onBookClick ticks rather than opens.
+    open: ([id]) => {
+      selectMode = false;
+      onBookClick(id);
+    },
+    startSelecting: ([id]) => startSelectingFrom(id),
+    addToFolder,
+    exportText: exportBookText,
+    exportBooks: onReplicateData,
+    showStatistics: statisticsFor,
+    deleteStatistics: onDeleteStatistics,
+    toggleArchive,
+    removeFromFolder: removeFromCurrentFolder,
+    deleteBooks: confirmAndDeleteBooks
+  };
 
   /** The menu's 进入多选: the deliberate way in, with this book already ticked. */
   function startSelectingFrom(id: BookCardId) {
@@ -1660,209 +1636,28 @@
       getDropEventFiles(ev).then(onFilesChange);
     }}
   >
-  <!--
-    Batch actions sit at the bottom, next to the books they act on. They used
-    to live in the top-right corner of the shared header: you framed a
-    selection at the bottom of a long grid and then had to travel to the far
-    corner of the window to act on it — and every other page carried the
-    concept for no reason.
-  -->
   {#if selectMode && selectedBookIds.size}
-    <div class="selection-actions elevation-4 bg-menu text-menu" transition:fly={{ y: 24, duration: 120 }}>
-      <span class="px-2 text-sm tabular-nums opacity-80"
-        >{$t('manager.selectedCount', { n: selectedBookIds.size })}</span
-      >
-      <button
-        type="button"
-        class="selection-action"
-        title={$t('manager.exportMenu')}
-        on:click={() => onReplicateData(Array.from(selectedBookIds))}
-      >
-        <Fa icon={faCloudArrowUp} />
-        {$t('manager.exportMenu')}
-      </button>
-      <!--
-        Not gated on the storage source. Both actions work on reading records by
-        title, and reading records live in the local database whichever source
-        holds the books. The browser-only condition came across from the
-        upstream web app, where the library sat in IndexedDB by default; on the
-        desktop app the default is tauri-fs, so these two buttons (and the same
-        entry in the right-click menu) were never shown to anyone. The reader's
-        own 统计 entry filters by title the same way and never had the gate.
-      -->
-      <button
-        type="button"
-        class="selection-action"
-        title={$t('manager.viewStatistics')}
-        on:click={() => statisticsFor(Array.from(selectedBookIds))}
-      >
-        <Fa icon={faChartLine} />
-        {$t('manager.action.stats')}
-      </button>
-      <button
-        type="button"
-        class="selection-action"
-        title={$t('manager.deleteStatistics')}
-        on:click={() => onDeleteStatistics(Array.from(selectedBookIds))}
-      >
-        <Fa icon={faCalendarXmark} />
-        {$t('manager.action.deleteStats')}
-      </button>
-      <button
-        type="button"
-        class="selection-action"
-        title={$activeFolderFilter$ === ARCHIVED_FILTER
-          ? $t('manager.unarchiveBooks')
-          : $t('manager.archiveBooks')}
-        on:click={() => toggleArchive(Array.from(selectedBookIds))}
-      >
-        <Fa icon={$activeFolderFilter$ === ARCHIVED_FILTER ? faBoxOpen : faBoxArchive} />
-        {$activeFolderFilter$ === ARCHIVED_FILTER
-          ? $t('manager.action.unarchive')
-          : $t('manager.action.archive')}
-      </button>
-      {#if currentFolderId !== undefined}
-        <button
-          type="button"
-          class="selection-action"
-          title={$t('manager.removeFromFolderTitle')}
-          on:click={() => removeFromCurrentFolder(Array.from(selectedBookIds))}
-        >
-          <Fa icon={faFolderMinus} />
-          {$t('manager.action.removeFromFolder')}
-        </button>
-      {/if}
-      <button
-        type="button"
-        class="selection-action selection-action-danger"
-        title={$t('manager.deleteBooks')}
-        on:click={() => confirmAndDeleteBooks(Array.from(selectedBookIds))}
-      >
-        <Fa icon={faTrash} />
-        {$t('manager.action.delete')}
-      </button>
-    </div>
+    <BookSelectionBar
+      ids={Array.from(selectedBookIds)}
+      inFolder={currentFolderId !== undefined}
+      actions={bookActions}
+    />
   {/if}
 
   {#if contextMenu}
-    <div
-      class="menu-surface menu-list context-menu"
-      style="left:{contextMenu.x}px;top:{contextMenu.y}px;"
-      use:clickOutside={dismissContextMenu}
-      use:keepInViewport
-    >
-      {#if contextMenu.ids.length === 1}
-        <!-- Leaves multi-select first: in it, onBookClick ticks rather than opens. -->
-        <div
-          tabindex="0"
-          role="button"
-          class="menu-item"
-          on:click={() =>
-            runFromContextMenu(([id]) => {
-              selectMode = false;
-              onBookClick(id);
-            })}
-          on:keyup={activateOnKeyup}
-        >{$t('manager.context.open')}</div>
-      {/if}
-      {#if !selectMode}
-        <div
-          tabindex="0"
-          role="button"
-          class="menu-item"
-          on:click={() => runFromContextMenu(([id]) => startSelectingFrom(id))}
-          on:keyup={activateOnKeyup}
-        >{$t('manager.selectMode.enter')}</div>
-      {/if}
-      <!--
-        Categories behind one expandable row rather than a row each: the menu
-        grew by one line per category. The rest mirrors the selection bar,
-        so right-click and multi-select offer the same actions.
-      -->
-      {#if $folders$.length}
-        <div
-          tabindex="0"
-          role="button"
-          class="menu-item context-menu-submenu"
-          aria-expanded={contextMenuFoldersOpen}
-          on:click={() => (contextMenuFoldersOpen = !contextMenuFoldersOpen)}
-          on:keyup={activateOnKeyup}
-        >
-          <span>{$t('manager.context.addToFolder')}</span>
-          <span aria-hidden="true">{contextMenuFoldersOpen ? '▾' : '▸'}</span>
-        </div>
-        {#if contextMenuFoldersOpen}
-          {#each $folders$ as folder (folder.id)}
-            <div
-              tabindex="0"
-              role="button"
-              class="menu-item context-menu-nested"
-              on:click={() => runFromContextMenu((ids) => addToFolder(ids, folder.id))}
-              on:keyup={activateOnKeyup}
-            >{folder.name}</div>
-          {/each}
-        {/if}
-      {/if}
-      <div
-        tabindex="0"
-        role="button"
-        class="menu-item"
-        on:click={() => runFromContextMenu(onReplicateData)}
-        on:keyup={activateOnKeyup}
-      >{$t('manager.exportMenu')}</div>
-      {#if contextMenu.ids.length === 1 && $bookCards$.some((c) => c.id === contextMenu?.ids[0] && cardBookFormat(c) === 'pdf')}
-        <div
-          tabindex="0"
-          role="button"
-          class="menu-item"
-          on:click={() => runFromContextMenu(exportBookText)}
-          on:keyup={activateOnKeyup}
-        >{$t('manager.context.exportText')}</div>
-      {/if}
-      <!-- Not storage-gated either; see the selection bar above. -->
-      <div
-        tabindex="0"
-        role="button"
-        class="menu-item"
-        on:click={() => runFromContextMenu(statisticsFor)}
-        on:keyup={activateOnKeyup}
-      >{$t('manager.action.stats')}</div>
-      <div
-        tabindex="0"
-        role="button"
-        class="menu-item"
-        on:click={() => runFromContextMenu(onDeleteStatistics)}
-        on:keyup={activateOnKeyup}
-      >{$t('manager.action.deleteStats')}</div>
-      <div
-        tabindex="0"
-        role="button"
-        class="menu-item"
-        on:click={() => runFromContextMenu(toggleArchive)}
-        on:keyup={activateOnKeyup}
-      >
-        {$activeFolderFilter$ === ARCHIVED_FILTER
-          ? $t('manager.action.unarchive')
-          : $t('manager.action.archive')}
-      </div>
-      {#if currentFolderId !== undefined}
-        <div
-          tabindex="0"
-          role="button"
-          class="menu-item"
-          title={$t('manager.removeFromFolderTitle')}
-          on:click={() => runFromContextMenu(removeFromCurrentFolder)}
-          on:keyup={activateOnKeyup}
-        >{$t('manager.action.removeFromFolder')}</div>
-      {/if}
-      <div
-        tabindex="0"
-        role="button"
-        class="menu-item menu-item-danger"
-        on:click={() => runFromContextMenu(confirmAndDeleteBooks)}
-        on:keyup={activateOnKeyup}
-      >{$t('manager.action.delete')}</div>
-    </div>
+    <!-- Keyed so a right-click on another book starts the menu afresh. -->
+    {#key contextMenu}
+      <BookContextMenu
+        x={contextMenu.x}
+        y={contextMenu.y}
+        ids={contextMenu.ids}
+        {selectMode}
+        inFolder={currentFolderId !== undefined}
+        isPdf={contextMenuIsPdf}
+        actions={bookActions}
+        on:close={dismissContextMenu}
+      />
+    {/key}
   {/if}
 
   {#if isDragOver}
@@ -2007,86 +1802,4 @@
   </div>
 </div>
 
-{#if toastVisible}
-  <!-- Lifted above the selection bar when that is on screen; both are
-       bottom-centred and they used to land on top of each other. -->
-  <div
-    class="fixed left-1/2 z-[100] -translate-x-1/2 transform"
-    class:pointer-events-none={!toastUndo}
-    style="transition: opacity 200ms ease; bottom: {selectMode && selectedBookIds.size
-      ? '5.5rem'
-      : '1.5rem'};"
-  >
-    <div class="flex items-center gap-2 rounded-full bg-menu px-4 py-2 text-menu shadow-lg">
-      <Fa icon={faCheck} />
-      <span class="text-sm">{toastMessage}</span>
-      {#if toastUndo}
-        <button
-          type="button"
-          class="rounded-full px-2 py-0.5 text-sm underline underline-offset-2 hover-menu-inverted"
-          on:click={runToastUndo}
-        >{$t('manager.undo')}</button>
-      {/if}
-    </div>
-  </div>
-{/if}
-
-<style>
-  /* Floating over the grid rather than pinned in the layout: the bar appears
-     and disappears with the selection, and reflowing the whole grid each time
-     made the books jump under the pointer mid-selection. */
-  .selection-actions {
-    position: fixed;
-    bottom: 1.25rem;
-    left: 50%;
-    transform: translateX(-50%);
-    z-index: 30;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.25rem;
-    padding: 0.4rem 0.6rem;
-    border-radius: 0.75rem;
-    max-width: calc(100vw - 2rem);
-  }
-
-  .context-menu {
-    position: fixed;
-    z-index: 50;
-    width: 12rem;
-  }
-
-  .context-menu-submenu {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-  }
-
-  .context-menu-nested {
-    padding-left: 1.75rem;
-  }
-
-  .selection-action {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    min-height: var(--ctl-h);
-    padding: 0 0.75rem;
-    border-radius: var(--radius-ctl);
-    font-size: var(--fs-body);
-    white-space: nowrap;
-    transition: background-color 0.12s ease, color 0.12s ease;
-  }
-
-  .selection-action:hover {
-    background: var(--menu-foreground);
-    color: var(--menu-background);
-  }
-
-  /* Danger reads as danger on hover too — the inverted hover would otherwise
-     paint the delete button the same as the harmless ones. */
-  .selection-action-danger:hover {
-    background: color-mix(in srgb, var(--menu-danger) 16%, transparent);
-    color: var(--menu-danger);
-  }
-</style>
+<LibraryToast bind:this={toast} raised={selectMode && selectedBookIds.size > 0} />
