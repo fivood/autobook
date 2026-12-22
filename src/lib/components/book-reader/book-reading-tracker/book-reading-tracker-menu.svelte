@@ -17,6 +17,13 @@
     getChapterData,
     type SectionWithProgress
   } from '$lib/components/book-reader/book-toc/book-toc';
+  import {
+    secondsLeft,
+    type ReadingPace,
+    type ReadingPaces
+  } from '$lib/components/book-reader/finish-estimate';
+  import type { PlaybackMode } from '$lib/components/book-reader/playback-progress';
+  import { formatDuration } from '$lib/components/statistics/statistics-format';
   import { dialogManager } from '$lib/data/dialog-manager';
   import type { BooksDbStatistic } from '$lib/data/database/books-db/versions/books-db';
   import type { ReadingGoal } from '$lib/data/reading-goal';
@@ -50,7 +57,8 @@
   export let remainingTimeInReadingGoalWindow: string;
   export let wasTrackerPaused: boolean;
   export let canSaveStatistics: boolean;
-  export let timeToFinishBook: string;
+  export let readingPaces: ReadingPaces | undefined;
+  export let bookCharCount: number;
   export let sectionData: SectionWithProgress[];
   export let exploredCharCount: number;
   export let lastExploredCharCount: number;
@@ -84,7 +92,13 @@
   const trackingItemsPerPage = 15;
 
   let trackingHistoryIndex = 0;
-  let timeToFinishChapter = '';
+  let chapterCharactersLeft: number | undefined;
+
+  const ETA_ROWS: { mode: PlaybackMode; labelKey: string }[] = [
+    { mode: 'manual', labelKey: 'tracker.eta.manual' },
+    { mode: 'typewriter', labelKey: 'tracker.eta.typewriter' },
+    { mode: 'tts', labelKey: 'tracker.eta.tts' }
+  ];
 
   $: allStatistics = autoScrollerStatistics
     ? [
@@ -126,19 +140,10 @@
     if (sectionData) {
       const [mainChapters, chapterIndex] = getChapterData(sectionData);
       const currentChapter = mainChapters[chapterIndex];
-      const remainingCharacters =
+      chapterCharactersLeft =
         (currentChapter.startCharacter ?? 0) +
         (currentChapter.characters ?? 0) -
         (exploredCharCount ?? 0);
-
-      timeToFinishChapter = sessionStatistics.lastReadingSpeed
-        ? toTimeString(
-            Math.max(
-              0,
-              Math.floor(remainingCharacters / (sessionStatistics.lastReadingSpeed / 3600))
-            )
-          )
-        : 'N/A';
     }
 
     return () => {
@@ -146,6 +151,19 @@
       dialogManager.dialogs$.next([]);
     };
   });
+
+  /** Takes $t so the template re-renders when the language changes. */
+  function etaText(translate: typeof $t, pace: ReadingPace | null) {
+    if (!pace) return '—';
+    const about = pace.guess ? translate('tracker.eta.about') : '';
+    const book = about + formatDuration(secondsLeft(bookCharCount - exploredCharCount, pace));
+    return chapterCharactersLeft === undefined
+      ? book
+      : translate('tracker.eta.withChapter', {
+          book,
+          chapter: about + formatDuration(secondsLeft(chapterCharactersLeft, pace))
+        });
+  }
 
   function executeAction(event: string) {
     switch (event) {
@@ -358,31 +376,27 @@
           {toTimeString(statistic.readingTime)}
         </div>
         {#if statistic.id === '当前会话'}
-          <button class="text-left" on:click={() => handleBlurredKey('finishETA')}>
-            {$t('tracker.etaFinishBook')}
-          </button>
-          <div
-            role="button"
-            tabindex="0"
-            class:blur={$lastBlurredTrackerItems$.has('finishETA')}
-            on:click={() => handleBlurredKey('finishETA')}
-            on:keyup={activateOnKeyup}
-          >
-            {timeToFinishBook}
-          </div>
-          {#if timeToFinishChapter}
-            <button class="text-left" on:click={() => handleBlurredKey('finishChapterETA')}>
-              {$t('tracker.etaFinishChapter')}
-            </button>
-            <div
-              role="button"
-              tabindex="0"
-              class:blur={$lastBlurredTrackerItems$.has('finishChapterETA')}
-              on:click={() => handleBlurredKey('finishChapterETA')}
-              on:keyup={activateOnKeyup}
-            >
-              {timeToFinishChapter}
-            </div>
+          {#if readingPaces}
+            {#each ETA_ROWS as row (row.mode)}
+              {@const pace = readingPaces[row.mode]}
+              <button class="text-left" on:click={() => handleBlurredKey('finishETA')}>
+                {$t(row.labelKey)}
+              </button>
+              <div
+                role="button"
+                tabindex="0"
+                title={pace
+                  ? pace.guess
+                    ? $t('tracker.eta.guessHint')
+                    : undefined
+                  : $t('tracker.eta.noneHint')}
+                class:blur={$lastBlurredTrackerItems$.has('finishETA')}
+                on:click={() => handleBlurredKey('finishETA')}
+                on:keyup={activateOnKeyup}
+              >
+                {etaText($t, pace)}
+              </div>
+            {/each}
           {/if}
 
           <div class="mt-3">{$t('tracker.currentPos')}</div>

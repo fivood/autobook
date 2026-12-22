@@ -41,7 +41,13 @@ export class PageManagerContinuous implements PageManager {
       scrollSide = 'left';
       scale = -1;
     }
-    const pageSize = windowSize - this.firstDimensionMargin * 2;
+    // Lines under the footer have not been read yet; a step that ignores it
+    // pushes the last one off the top half-seen.
+    const footer = this.verticalMode
+      ? 0
+      : (this.window.document.getElementById('ttu-page-footer')?.offsetHeight ?? 0);
+    const pageSize =
+      windowSize - this.firstDimensionMargin - Math.max(this.firstDimensionMargin, footer);
     this.window.scrollBy({
       [scrollSide]: pageSize * value * scale,
       behavior: 'smooth'

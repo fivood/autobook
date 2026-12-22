@@ -1,15 +1,25 @@
 <script lang="ts">
   import { createEventDispatcher } from 'svelte';
-  import { faCloudBolt, faStopwatch } from '@fortawesome/free-solid-svg-icons';
+  import {
+    faBookOpen,
+    faCloudBolt,
+    faICursor,
+    faStopwatch,
+    faVolumeHigh
+  } from '@fortawesome/free-solid-svg-icons';
   import Fa from 'svelte-fa';
   import { isTrackerPaused$ } from '$lib/components/book-reader/book-reading-tracker/book-reading-tracker';
   import {
     getChapterData,
     type SectionWithProgress
   } from '$lib/components/book-reader/book-toc/book-toc';
+  import { secondsLeft, type ReadingPaces } from '$lib/components/book-reader/finish-estimate';
+  import { playbackMode$ } from '$lib/components/book-reader/playback-progress';
+  import { formatDuration } from '$lib/components/statistics/statistics-format';
   import { logger } from '$lib/data/logger';
   import {
     showCharacterCounter$,
+    showFinishEstimate$,
     showFooterChapterCharacterCounter$,
     showFooterChapterPercentage$,
     showPercentage$
@@ -23,6 +33,10 @@
   export let exploredCharCount = 0;
   export let bookCharCount = 0;
   export let fontColor: string | undefined;
+  /** Set where the text scrolls underneath: without it the two print over
+   *  each other. */
+  export let backgroundColor: string | undefined = undefined;
+  export let readingPaces: ReadingPaces | undefined = undefined;
   export let showTrackerIcon = false;
   export let trackerFrozen = false;
   export let replicationPending = false;
@@ -36,6 +50,13 @@
   }>();
 
   let showFooter = true;
+
+  /** Same icons as the playback buttons. */
+  const ESTIMATES = [
+    { mode: 'manual', icon: faBookOpen, labelKey: 'tracker.eta.manual' },
+    { mode: 'typewriter', icon: faICursor, labelKey: 'tracker.eta.typewriter' },
+    { mode: 'tts', icon: faVolumeHigh, labelKey: 'tracker.eta.tts' }
+  ] as const;
 
   $: footerChapterProgress = getCurrentChapterProgress(sectionData);
 
@@ -99,6 +120,7 @@
   role="button"
   class="writing-horizontal-tb fixed bottom-0 left-0 z-10 flex h-8 w-full items-center justify-between text-xs leading-none"
   style:color={fontColor}
+  style:background-color={backgroundColor}
   on:click={() => (showFooter = !showFooter)}
   on:keyup={activateOnKeyup}
 >
@@ -131,6 +153,28 @@
         on:keyup={activateOnKeyup}
       >
         <Fa icon={faCloudBolt} />
+      </div>
+    {/if}
+    {#if showFooter && $showFinishEstimate$ && readingPaces && bookCharCount}
+      <div class="ml-1 flex items-center gap-3 tabular-nums">
+        {#each ESTIMATES as item (item.mode)}
+          {@const pace = readingPaces[item.mode]}
+          {#if pace}
+            {@const left =
+              (pace.guess ? $t('tracker.eta.about') : '') +
+              formatDuration(secondsLeft(bookCharCount - exploredCharCount, pace))}
+            <!-- Narrow windows keep only the way being read right now. -->
+            <span
+              class="items-center gap-1 whitespace-nowrap {$playbackMode$ === item.mode
+                ? 'flex font-bold'
+                : 'hidden sm:flex'}"
+              title={`${$t(item.labelKey)} ${left}${pace.guess ? `\n${$t('tracker.eta.guessHint')}` : ''}`}
+            >
+              <Fa icon={item.icon} size="sm" />
+              {left}
+            </span>
+          {/if}
+        {/each}
       </div>
     {/if}
   </div>

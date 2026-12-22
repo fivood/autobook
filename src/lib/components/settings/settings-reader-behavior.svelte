@@ -33,6 +33,7 @@
     selectionToBookmarkEnabled$,
     showCharacterCounter$,
     showFooterChapterCharacterCounter$,
+    showFinishEstimate$,
     showFooterChapterPercentage$,
     showPercentage$,
     statisticsEnabled$,
@@ -246,6 +247,12 @@
 </SettingsItemGroup>
 <SettingsItemGroup title={$t('settings.item.showPercent')}>
   <ButtonToggleGroup options={optionsForToggle} bind:selectedOptionId={$showPercentage$} />
+</SettingsItemGroup>
+<SettingsItemGroup
+  title={$t('settings.item.finishEstimate')}
+  tooltip={$t('settings.tip.finishEstimate')}
+>
+  <ButtonToggleGroup options={optionsForToggle} bind:selectedOptionId={$showFinishEstimate$} />
 </SettingsItemGroup>
 <SettingsItemGroup title={$t('settings.item.footerChapterChars')}>
   <ButtonToggleGroup

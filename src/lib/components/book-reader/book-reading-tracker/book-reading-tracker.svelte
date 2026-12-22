@@ -21,12 +21,20 @@
     playbackMode$,
     type PlaybackMode
   } from '$lib/components/book-reader/playback-progress';
+  import {
+    addEngineSample,
+    resolvePaces,
+    type ReadingPaces
+  } from '$lib/components/book-reader/finish-estimate';
   import { logger } from '$lib/data/logger';
   import { MergeMode } from '$lib/data/merge-mode';
   import { getReadingGoalWindow, type ReadingGoal } from '$lib/data/reading-goal';
   import {
     adjustStatisticsAfterIdleTime$,
     database,
+    enginePace$,
+    multiplier$,
+    readerRate$,
     readingGoal$,
     startDayHoursForTracker$,
     trackerAutoPause$,
@@ -79,6 +87,9 @@
    * (with a dwell threshold) so pure-image PDFs still get a meaningful daily
    * statistic. Set by /b based on the loaded book's format. */
   export let isPdfBook = false;
+  export let language = '';
+  /** Out: how fast this book goes by each means, for the footer. */
+  export let readingPaces: ReadingPaces | undefined = undefined;
 
   export function processStatistics(
     characterDiff: number,
@@ -219,7 +230,7 @@
       }
     }
 
-    updateTimeToFinishBook();
+    updateReadingPaces();
 
     return flushData ? flushUpdates() : Promise.resolve([false, 0]);
   }
@@ -316,7 +327,7 @@
     | Omit<BooksDbStatistic, 'title' | 'lastStatisticModified'>
     | undefined;
   let bookStartDate = todayKey;
-  let timeToFinishBook = 'N/A';
+  let otherBooksStatistics: BooksDbStatistic[] = [];
   let lastExploredCharCount = exploredCharCount;
   let previousLastExploredCharCount = 0;
   let trackingHistory: TrackingHistory[] = [];
@@ -484,6 +495,8 @@
   $: if ($playbackMode$ !== 'manual' && $isTrackerPaused$ && !userPausedTracking) {
     isTrackerPaused$.next(false);
   }
+
+  $: updateReadingPaces($readerRate$, $multiplier$, language, bookCharCount);
 
   $: hasReadingGoal = !!($readingGoal$.goalStartDate && todayKey >= $readingGoal$.goalStartDate);
 
@@ -676,7 +689,7 @@
     trackingHistory.sort((t1, t2) => (t2.dateTimeKey > t1.dateTimeKey ? 1 : -1));
     sessionStatistics = { ...sessionStatistics };
 
-    updateTimeToFinishBook();
+    updateReadingPaces();
     flushUpdates();
   }
 
@@ -743,6 +756,11 @@
           bookCompletionStatistics = statisticEntry.completedData;
         }
       }
+
+      otherBooksStatistics = (await database.getStatisticsForTimeWindow('', '9')).filter(
+        (entry) => entry.title !== bookTitle
+      );
+      updateReadingPaces();
 
       dispatch('trackerAvailable');
     } catch ({ message }: any) {
@@ -858,6 +876,7 @@
       const playbackNow = playbackCharacters$.getValue();
       const playbackDiff = Math.max(0, playbackNow - lastPlaybackCharacters);
       lastPlaybackCharacters = playbackNow;
+      sampleEngine($playbackMode$, playbackDiff, elapsed);
 
       processStatistics(
         finalCharacterDiff,
@@ -940,17 +959,32 @@
     return statistic;
   }
 
-  function updateTimeToFinishBook() {
-    timeToFinishBook = sessionStatistics.lastReadingSpeed
-      ? toTimeString(
-          Math.max(
-            0,
-            Math.floor(
-              (bookCharCount - exploredCharCount) / (sessionStatistics.lastReadingSpeed / 3600)
-            )
-          )
-        )
-      : 'N/A';
+  function sampleEngine(mode: PlaybackMode, characters: number, seconds: number) {
+    // A longer gap is the machine waking from sleep, not a slow voice.
+    if (mode === 'manual' || seconds <= 0 || seconds > 10) return;
+    const key = `${mode}:${language}`;
+    const speed = mode === 'tts' ? $readerRate$ : $multiplier$;
+    enginePace$.next({
+      ...$enginePace$,
+      [key]: addEngineSample($enginePace$[key], characters, seconds, speed)
+    });
+  }
+
+  /** The arguments only tell Svelte when to call this again. */
+  function updateReadingPaces(..._changed: unknown[]) {
+    // Scanned pages and comics have next to no text to measure the rest by.
+    if (!bookCharCount || (isPdfBook && bookCharCount < 50 * (sectionData?.length || 0))) {
+      readingPaces = undefined;
+      return;
+    }
+    readingPaces = resolvePaces({
+      bookRows: [...statistics.values()],
+      otherRows: otherBooksStatistics,
+      ttsSample: $enginePace$[`tts:${language}`],
+      typewriterSample: $enginePace$[`typewriter:${language}`],
+      ttsRate: $readerRate$,
+      typewriterSpeed: $multiplier$
+    });
   }
 </script>
 
@@ -985,7 +1019,8 @@
       {currentReadingGoalStart}
       {currentReadingGoalEnd}
       {remainingTimeInReadingGoalWindow}
-      {timeToFinishBook}
+      {readingPaces}
+      {bookCharCount}
       {exploredCharCount}
       {lastExploredCharCount}
       {previousLastExploredCharCount}

@@ -21,6 +21,7 @@ import {
   StatisticsReadingDataAggregationMode
 } from '$lib/components/statistics/statistics-types';
 import { BlurMode } from '$lib/data/blur-mode';
+import type { EngineSample } from '$lib/components/book-reader/finish-estimate';
 import type { UserFont } from '$lib/data/fonts';
 import { MergeMode } from '$lib/data/merge-mode';
 import type { ReadingGoal } from '$lib/data/reading-goal';
@@ -437,6 +438,13 @@ export const showCharacterCounter$ = writableBooleanLocalStorageSubject()(
   true
 );
 export const showPercentage$ = writableBooleanLocalStorageSubject()('showPercentage', true);
+export const showFinishEstimate$ = writableBooleanLocalStorageSubject()('showFinishEstimate', true);
+/** Measured speed of the voice and the typewriter, keyed `engine:language` —
+ *  a letter and a hanzi both count as one character. */
+export const enginePace$ = writableObjectLocalStorageSubject<Record<string, EngineSample>>()(
+  'enginePace',
+  {}
+);
 export const showFooterChapterCharacterCounter$ = writableBooleanLocalStorageSubject()(
   'showFooterChapterCharacterCounter',
   false

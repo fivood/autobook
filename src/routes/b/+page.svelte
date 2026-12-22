@@ -257,6 +257,7 @@
   import { ViewMode } from '$lib/data/view-mode';
   import loadBookData from '$lib/functions/book-data-loader/load-book-data';
   import { elementForCharIndex } from '$lib/components/book-reader/char-index-locator';
+  import type { ReadingPaces } from '$lib/components/book-reader/finish-estimate';
   import {
     addPlaybackCharacters,
     setPlaybackMode
@@ -341,6 +342,7 @@
   let hasBookmarkData = false;
   let blockDataUpdates = false;
   let trackerElm: BookReadingTrackerComponent;
+  let readingPaces: ReadingPaces | undefined;
   // Kick off the lazy tracker load as soon as the reader confirms stats
   // tracking is enabled. Page hydration finishes first; the tracker arrives
   // a tick later without blocking initial render.
@@ -2623,6 +2625,8 @@ ${$t('reader.ttsFailed.hint')}`
       {bookCharCount}
       {autoScroller}
       {blockDataUpdates}
+      language={effectiveLanguage}
+      bind:readingPaces
       bind:wasTrackerPaused
       bind:this={trackerElm}
       on:freezeCurrentLocation={freezeTrackerPosition}
@@ -2838,6 +2842,8 @@ ${$t('reader.ttsFailed.hint')}`
   {exploredCharCount}
   {bookCharCount}
   fontColor={$themeOption$?.fontColor}
+  backgroundColor={isPaginated || $verticalMode$ ? undefined : $backgroundColor$}
+  readingPaces={$statisticsEnabled$ ? readingPaces : undefined}
   {showTrackerIcon}
   trackerFrozen={frozenPosition > -1}
   replicationPending={dataToReplicate.length > 0}
