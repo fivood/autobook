@@ -25,6 +25,10 @@ const config = {
   server: {
     port: 5281,
     strictPort: true,
+    // src-tauri/target holds 70k+ build files. Watching them kept the server
+    // from answering for minutes after `tauri dev` (blank window); tauri
+    // watches the Rust side itself.
+    watch: { ignored: ['**/src-tauri/**'] },
     // Dev only: compile every page right after start instead of on its first
     // visit — the first switch to 设置 took 3 s in dev (0.15 s when built).
     warmup: {
