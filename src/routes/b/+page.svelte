@@ -62,17 +62,11 @@
   } from '$lib/components/book-reader/auto-reader-shared';
   import { TtsHighlighter } from '$lib/components/book-reader/tts-highlight';
   import { quintInOut } from 'svelte/easing';
-  import { fade, fly } from 'svelte/transition';
+  import { fly } from 'svelte/transition';
   import { browser } from '$app/environment';
   import { page } from '$app/stores';
   import { goto } from '$app/navigation';
-  import {
-    faChevronLeft,
-    faChevronRight,
-    faCloudBolt,
-    faSpinner,
-    faStopwatch
-  } from '@fortawesome/free-solid-svg-icons';
+  import { faSpinner } from '@fortawesome/free-solid-svg-icons';
   import BookReader from '$lib/components/book-reader/book-reader.svelte';
   import PlaybackDock from '$lib/components/book-reader/playback-dock.svelte';
   import type {
@@ -107,8 +101,6 @@
     pageColumns$,
     prioritizeReaderStyles$,
     secondDimensionMaxValue$,
-    showFooterChapterCharacterCounter$,
-    showFooterChapterPercentage$,
     textIndentation$,
     textMarginMode$,
     textMarginValue$,
@@ -138,8 +130,6 @@
     readingGoalsMergeMode$,
     pauseTrackerOnCustomPointChange$,
     hideSpoilerImageMode$,
-    showCharacterCounter$,
-    showPercentage$,
     enableVerticalFontKerning$,
     enableFontVPAL$,
     verticalTextOrientation$,
@@ -163,6 +153,8 @@
   import { isScannedPdf } from '$lib/functions/file-loaders/pdf/pdf-ocr-runner';
   import { hasCorrectableText } from '$lib/functions/file-loaders/pdf/ocr-correct-job';
   import { hasIndexableText, isComicBook } from '$lib/data/ai/has-indexable-text';
+  import ReaderFooter from '$lib/components/book-reader/reader-footer.svelte';
+  import TapEdgeFlip from '$lib/components/book-reader/tap-edge-flip.svelte';
   import ReaderHighlights from '$lib/components/book-reader/book-highlight/reader-highlights.svelte';
   // Lazy-load the AI drawer module on first open. ~300 lines of Svelte
   // template + downstream markdown/highlight deps; users who never open
@@ -230,8 +222,7 @@
     nextChapter$,
     sectionList$,
     sectionProgress$,
-    tocIsOpen$,
-    type SectionWithProgress
+    tocIsOpen$
   } from '$lib/components/book-reader/book-toc/book-toc';
   import BookToc from '$lib/components/book-reader/book-toc/book-toc.svelte';
   import ConfirmDialog from '$lib/components/confirm-dialog.svelte';
@@ -290,7 +281,6 @@
   import { reduceToEmptyString } from '$lib/functions/rxjs/reduce-to-empty-string';
   import { takeWhenBrowser } from '$lib/functions/rxjs/take-when-browser';
   import { tapDom } from '$lib/functions/rxjs/tap-dom';
-  import { multiClickHandler } from '$lib/functions/multi-click-handler';
   import {
     executeReplicate$,
     type ReplicationContext
@@ -301,8 +291,7 @@
     convertRemToPixels,
     activateOnKeyup,
     isMobile$,
-    limitToRange,
-    getWeightedAverage
+    limitToRange
   } from '$lib/functions/utils';
   import { onKeydownReader } from './on-keydown-reader';
   import { isTypingTarget } from '$lib/functions/is-typing-target';
@@ -324,7 +313,6 @@
   let showHeader = false;
   let headerEnterTimer: ReturnType<typeof setTimeout> | undefined;
   let isBookmarkScreen = false;
-  let showFooter = true;
   let exploredCharCount = 0;
   let bookCharCount = 0;
   let autoScroller: AutoScroller | undefined;
@@ -1293,69 +1281,6 @@ ${$t('reader.ttsFailed.hint')}`
       ? limitToRange(convertRemToPixels(window, 0.5), window.innerWidth, $firstDimensionMargin$)
       : ($firstDimensionMargin$ ?? 0);
 
-  $: tapButtonHeight = `calc(100% - ${showHeader ? 5 : 4}rem)`;
-
-  $: tapButtonTop = `${showHeader ? 3 : 2}rem`;
-
-  /** Width of each edge tap zone. We tie it to the user-configured margin
-   * so the zone naturally fills the no-text gap on either side of the
-   * page — bigger margin → bigger hit area, no extra setting to tune.
-   *
-   * Horizontal reading: the side gap is `(viewport - secondDimensionMaxValue) / 2`
-   * when a max content-width cap is set; if not, fall back to a discoverable
-   * minimum (5rem ≈ a thumb's worth).
-   * Vertical reading: `firstDimensionMargin` is literally the left/right
-   * padding around the rotated text, so use it directly.
-   */
-  $: tapEdgeWidthPx = (() => {
-    if (!browser) return 80;
-    const min = convertRemToPixels(window, 5);
-    if ($verticalMode$) {
-      return Math.max(min, $firstDimensionMargin$ ?? 0);
-    }
-    const cap = $secondDimensionMaxValue$ ?? 0;
-    const viewportW = $containerViewportWidth$ ?? window.innerWidth;
-    if (!cap || cap >= viewportW) return min;
-    return Math.max(min, Math.floor((viewportW - cap) / 2));
-  })();
-
-  $: tapEdgeWidth = `${tapEdgeWidthPx}px`;
-
-  // Visual page-turn hint: a circular chevron button that fades in when
-  // the cursor approaches either edge of the viewport. Pure UX
-  // discoverability — the wider invisible tap-edge button under it
-  // already handles the click, the floating chevron just tells the user
-  // "yes, this side flips a page". Auto-hides 1.2s after the cursor
-  // leaves the trigger zone, so the page stays visually clean while
-  // reading.
-  let leftHintVisible = false;
-  let rightHintVisible = false;
-  let edgeHintTimer: ReturnType<typeof setTimeout> | undefined;
-
-  function onWindowPointerMove(ev: PointerEvent) {
-    if (!isPaginated || !$enableTapEdgeToFlip$ || $skipKeyDownListener$) {
-      leftHintVisible = false;
-      rightHintVisible = false;
-      return;
-    }
-    const w = window.innerWidth;
-    // Trigger zone matches the tap-edge button: the hint shows whenever
-    // the cursor is inside the zone that would actually flip the page on
-    // click.
-    const zone = tapEdgeWidthPx;
-    leftHintVisible = ev.clientX < zone;
-    rightHintVisible = ev.clientX > w - zone;
-    clearTimeout(edgeHintTimer);
-    if (leftHintVisible || rightHintVisible) {
-      edgeHintTimer = setTimeout(() => {
-        leftHintVisible = false;
-        rightHintVisible = false;
-      }, 1200);
-    }
-  }
-
-  $: footerChapterProgress = getCurrentChapterProgress($sectionData$);
-
   let lastChapterIndexForAutoStop = -1;
   $: if ($sectionData$?.length && autoScroller) {
     const [, chapterIndex] = getChapterData($sectionData$);
@@ -1769,54 +1694,6 @@ ${$t('reader.ttsFailed.hint')}`
             }
           }
       ]);
-    }
-  }
-
-  function getCurrentChapterProgress(sectionData: SectionWithProgress[]) {
-    if (
-      (!$showFooterChapterCharacterCounter$ && !$showFooterChapterPercentage$) ||
-      !sectionData?.length
-    ) {
-      return '';
-    }
-
-    let chapterProgress = '';
-    let chapterCharacters = '';
-
-    const [mainChapters, chapterIndex, referenceId] = getChapterData($sectionData$);
-
-    if ($showFooterChapterPercentage$) {
-      const relevantSections = sectionData.filter(
-        (section) => section.reference === referenceId || section.parentChapter === referenceId
-      );
-
-      chapterProgress = `${getWeightedAverage(
-        relevantSections.map((section) => section.progress),
-        relevantSections.map((section) => section.charactersWeight)
-      ).toFixed(2)}%`;
-    }
-
-    if ($showFooterChapterCharacterCounter$) {
-      const currentChapter = mainChapters[chapterIndex];
-
-      if (currentChapter) {
-        const endCharacter = currentChapter.characters as number;
-
-        chapterCharacters = `${Math.min(
-          Math.max(exploredCharCount - (currentChapter.startCharacter as number), 0),
-          endCharacter
-        )} / ${endCharacter}`;
-      }
-    }
-
-    return [chapterCharacters, chapterProgress, 'C'].filter(Boolean).join(' ');
-  }
-
-  function copyCurrentProgress(currentProgress: string) {
-    try {
-      navigator.clipboard.writeText(currentProgress);
-    } catch (error: any) {
-      logger.error(`Error writing Progress to Clipboard: ${error.message}`);
     }
   }
 
@@ -2933,43 +2810,7 @@ ${$t('reader.ttsFailed.hint')}`
 {/if}
 
 {#if $enableTapEdgeToFlip$ && isPaginated && !$skipKeyDownListener$}
-  <button
-    class="fixed left-0 z-10"
-    on:click={$verticalMode$ ? () => pageManager?.nextPage() : () => pageManager?.prevPage()}
-    style:height={tapButtonHeight}
-    style:top={tapButtonTop}
-    style:width={tapEdgeWidth}
-  />
-  <button
-    class="fixed right-0 z-10"
-    on:click={$verticalMode$ ? () => pageManager?.prevPage() : () => pageManager?.nextPage()}
-    style:height={tapButtonHeight}
-    style:top={tapButtonTop}
-    style:width={tapEdgeWidth}
-  />
-  <!-- Visual edge-flip hint. Pointer-events disabled because the clickable
-       target is the big invisible button above; the chevron just signals
-       "this side flips a page". -->
-  {#if leftHintVisible}
-    <div
-      class="edge-flip-hint left"
-      style:top={tapButtonTop}
-      style:left="0.75rem"
-      transition:fade={{ duration: 180 }}
-    >
-      <Fa icon={$verticalMode$ ? faChevronRight : faChevronLeft} />
-    </div>
-  {/if}
-  {#if rightHintVisible}
-    <div
-      class="edge-flip-hint right"
-      style:top={tapButtonTop}
-      style:right="0.75rem"
-      transition:fade={{ duration: 180 }}
-    >
-      <Fa icon={$verticalMode$ ? faChevronLeft : faChevronRight} />
-    </div>
-  {/if}
+  <TapEdgeFlip {pageManager} {showHeader} viewportWidth={$containerViewportWidth$} />
 {/if}
 
 {#if showSpinner}
@@ -2992,99 +2833,31 @@ ${$t('reader.ttsFailed.hint')}`
   </div>
 {/if}
 
-<!-- The footer reads in the theme's own text colour. It used the legacy
-     tooltipTextFontColor, which no theme sets, so every theme got the same
-     dark teal at 70%: 1.3–3.5:1 against the page, close to invisible on the
-     dark themes. Any opacity below the text colour's own drops some themes
-     under 4.5:1 again (sage-green's body text is 5.3:1). -->
-<div
-  id="ttu-page-footer"
-  tabindex="0"
-  role="button"
-  class="writing-horizontal-tb fixed bottom-0 left-0 z-10 flex h-8 w-full items-center justify-between text-xs leading-none"
-  style:color={$themeOption$?.fontColor}
-  on:click={() => (showFooter = !showFooter)}
-  on:keyup={activateOnKeyup}
->
-  <div class="flex h-full">
-    {#if showTrackerIcon}
-      <div
-        role="button"
-        title={($isTrackerPaused$ ? $t('readerFooter.statsMenuPaused') : $t('readerFooter.statsMenu')) +
-          (frozenPosition > -1 ? $t('readerFooter.statsFrozen') : '')}
-        class="flex h-full w-8 items-center justify-center text-sm sm:text-lg"
-        class:text-danger={$isTrackerPaused$}
-        class:animate-pulse={frozenPosition > -1}
-        use:multiClickHandler={[trackerSingleClickHandler, trackerDblClickHandler]}
-      >
-        <!-- A stopwatch, not ▶ / ⏸: that pair is the typewriter's, one corner
-             over, and starting playback resumes tracking — so pressing play
-             flipped this one too, and it read as a second play button. Paused
-             still shows as text-danger. -->
-        <Fa icon={faStopwatch} />
-      </div>
-    {/if}
-    {#if dataToReplicate.length}
-      <div
-        tabindex="0"
-        role="button"
-        class="flex h-full w-8 items-center justify-center text-sm sm:text-lg"
-        class:text-danger={externalStorageErrors > 1}
-        class:animate-pulse={externalStorageErrors > 1 || isReplicating}
-        on:click|stopPropagation={() => {
-          if ($statisticsEnabled$) {
-            wasTrackerPaused = $isTrackerPaused$;
-            isTrackerPaused$.next(true);
-          }
+<ReaderFooter
+  sectionData={$sectionData$}
+  {exploredCharCount}
+  {bookCharCount}
+  fontColor={$themeOption$?.fontColor}
+  {showTrackerIcon}
+  trackerFrozen={frozenPosition > -1}
+  replicationPending={dataToReplicate.length > 0}
+  replicationFailing={externalStorageErrors > 1}
+  {isReplicating}
+  on:trackerClick={trackerSingleClickHandler}
+  on:trackerDblClick={trackerDblClickHandler}
+  on:replicate={() => {
+    if ($statisticsEnabled$) {
+      wasTrackerPaused = $isTrackerPaused$;
+      isTrackerPaused$.next(true);
+    }
 
-          executeReplication(false).finally(() => {
-            if ($statisticsEnabled$ && !wasTrackerPaused) {
-              isTrackerPaused$.next(false);
-            }
-          });
-        }}
-        on:keyup={activateOnKeyup}
-      >
-        <Fa icon={faCloudBolt} />
-      </div>
-    {/if}
-  </div>
-  {#if showFooter && bookCharCount}
-    {@const currentProgress = [
-      $showCharacterCounter$ ? `${exploredCharCount} / ${bookCharCount}` : '',
-      $showPercentage$ ? `${((exploredCharCount / bookCharCount) * 100).toFixed(2)}%` : '',
-      $showFooterChapterCharacterCounter$ || $showFooterChapterPercentage$ ? 'T' : ''
-    ]
-      .filter(Boolean)
-      .join(' ')}
-    <div
-      tabindex="0"
-      role="button"
-      title={$t('readerFooter.copyProgress')}
-      class="writing-horizontal-tb fixed bottom-2 right-2 z-10 text-xs leading-none select-none whitespace-pre"
-      class:invisible={!$showCharacterCounter$ &&
-        !$showPercentage$ &&
-        !$showFooterChapterCharacterCounter$ &&
-        !$showFooterChapterPercentage$}
-      style:color={$themeOption$?.fontColor}
-      on:click|stopPropagation={({ target }) => {
-        if (!$showCharacterCounter$ && !$showPercentage$) {
-          return;
-        }
-
-        copyCurrentProgress(currentProgress.replace(/ T$/, ''));
-
-        if (target instanceof HTMLElement) {
-          pulseElement(target.parentElement || target, 'add', 0.5, 500);
-        }
-      }}
-      on:keyup={activateOnKeyup}
-    >
-      <span class="mr-4" class:invisible={!footerChapterProgress}>{footerChapterProgress}</span>
-      <span class:invisible={!$showCharacterCounter$ && !$showPercentage$}>{currentProgress}</span>
-    </div>
-  {/if}
-</div>
+    executeReplication(false).finally(() => {
+      if ($statisticsEnabled$ && !wasTrackerPaused) {
+        isTrackerPaused$.next(false);
+      }
+    });
+  }}
+/>
 
 {#if bookCompleted}
   <BookCompletionConfetti {confettiWidthModifier} {confettiMaxRuns} {window} />
@@ -3093,7 +2866,6 @@ ${$t('reader.ttsFailed.hint')}`
 <svelte:window
   on:keydown={onKeydown}
   on:beforeunload={handleUnload}
-  on:pointermove={onWindowPointerMove}
   on:wheel={suspendTtsFollow}
   on:touchmove={suspendTtsFollow}
   on:resize={() => {
@@ -3126,30 +2898,5 @@ ${$t('reader.ttsFailed.hint')}`
     > :global(*) {
       pointer-events: auto;
     }
-  }
-
-  // Visual page-flip hint that fades in when the cursor enters the edge
-  // tap zone. Pure UX: the wider invisible button under it handles the
-  // actual click. `pointer-events: none` keeps it out of selection / drag
-  // paths so reading and highlighting feel untouched.
-  .edge-flip-hint {
-    position: fixed;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 2.4rem;
-    height: 2.4rem;
-    border-radius: 999px;
-    background: rgba(0, 0, 0, 0.32);
-    color: rgba(255, 255, 255, 0.88);
-    font-size: 1.1rem;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
-    z-index: 11;
-    pointer-events: none;
-    backdrop-filter: blur(4px);
-    -webkit-backdrop-filter: blur(4px);
-    // Vertical center inside the tap-button band (tapButtonTop -> bottom);
-    // translateY moves the chevron off the band's top to its visual middle.
-    transform: translateY(40vh);
   }
 </style>
