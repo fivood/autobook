@@ -733,6 +733,7 @@ export default {
   'ai.error.region': 'このプロバイダーはお住まいの地域に対応していません。別のプロバイダーを試してください。',
   'ai.error.server': 'プロバイダー側でエラーが発生しました（{status}）。しばらくしてから再試行してください。',
   'ai.error.network': 'サーバーに接続できません。ネットワークを確認してください。地域によっては接続できないプロバイダーもあります。',
+  'ai.error.insecure': 'このアドレスは http です。http はこのコンピューター（localhost または 127.0.0.1）でのみ使えます。それ以外は https のアドレスを使ってください。',
   'ai.error.cancelled': 'キャンセルしました。',
   'ai.error.unknown': 'リクエストが失敗しました。プロバイダーに拒否されました。',
   'translate.source.connectAi': 'AI を接続',

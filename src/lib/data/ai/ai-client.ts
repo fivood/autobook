@@ -81,6 +81,7 @@ export type AiErrorKind =
   | 'region'
   | 'server'
   | 'network'
+  | 'insecure'
   | 'timeout'
   | 'cancelled'
   | 'unknown';
@@ -113,6 +114,9 @@ export function classifyAiError(err: unknown): AiErrorKind {
     if (err.status >= 500) return 'server';
     return 'unknown';
   }
+  // Plain http is allowed to this computer only (http scope in
+  // src-tauri/capabilities/default.json); anything else never leaves the app.
+  if (/not allowed on the configured scope/i.test((err as Error)?.message ?? String(err))) return 'insecure';
   // Browser fetch fails with TypeError; the Tauri plugin rejects with a bare
   // string from reqwest ("error sending request for url …").
   if (err instanceof TypeError || typeof err === 'string') return 'network';

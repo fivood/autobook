@@ -729,6 +729,7 @@ export default {
   'ai.error.region': 'This provider doesn’t serve your region. Try another provider.',
   'ai.error.server': 'The provider had an error ({status}). Try again later.',
   'ai.error.network': 'Couldn’t reach the server. Check your connection; some providers are blocked in some regions.',
+  'ai.error.insecure': 'This address uses plain http, which only works for this computer (localhost or 127.0.0.1). Use an https address for anything else.',
   'ai.error.cancelled': 'Cancelled.',
   'ai.error.unknown': 'The request failed — the provider rejected it.',
   'translate.source.connectAi': 'Connect AI',

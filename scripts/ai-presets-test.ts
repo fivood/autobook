@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { AI_PRESETS, geminiTextModels, inferPresetId } from '../src/lib/data/ai/ai-presets.ts';
 import { AiHttpError, AiTimeoutError, classifyAiError } from '../src/lib/data/ai/ai-client.ts';
 
@@ -50,8 +51,22 @@ test('errors are classified by what the reader should do', () => {
   assert.equal(classifyAiError(http(503)), 'server');
   assert.equal(classifyAiError(new TypeError('Failed to fetch')), 'network');
   assert.equal(classifyAiError('error sending request for url (https://x)'), 'network');
+  assert.equal(classifyAiError('url not allowed on the configured scope: http://192.168.1.5:11434/api/tags'), 'insecure');
   assert.equal(classifyAiError(new AiTimeoutError('OpenAI')), 'timeout');
   assert.equal(classifyAiError(new DOMException('x', 'AbortError')), 'cancelled');
+});
+
+/**
+ * The HTTP plugin ignores CORS, so whatever its scope allows, a script smuggled
+ * in by a book could read too. Plain http is where routers and NAS boxes live.
+ * Don't add `http://[::1]:*`: the plugin can't parse it, and one bad entry
+ * makes every model request fail.
+ */
+test('plain http is allowed to this computer only', () => {
+  const capability = JSON.parse(readFileSync(new URL('../src-tauri/capabilities/default.json', import.meta.url), 'utf8'));
+  const scope = capability.permissions.find((p: { identifier?: string }) => p.identifier === 'http:default');
+  const plain = scope.allow.map((e: { url: string }) => e.url).filter((u: string) => !u.startsWith('https://'));
+  assert.deepEqual(plain, ['http://localhost:*', 'http://127.0.0.1:*']);
 });
 
 /**

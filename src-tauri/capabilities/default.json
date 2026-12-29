@@ -50,10 +50,10 @@
           "url": "https://*:*"
         },
         {
-          "url": "http://*"
+          "url": "http://localhost:*"
         },
         {
-          "url": "http://*:*"
+          "url": "http://127.0.0.1:*"
         }
       ]
     }

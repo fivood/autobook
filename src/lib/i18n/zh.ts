@@ -871,6 +871,7 @@ export default {
   'ai.error.region': '这家服务不支持你所在的地区，换一家服务商试试。',
   'ai.error.server': '服务商那边出错了（{status}），稍后再试。',
   'ai.error.network': '连不上服务器。检查网络；海外服务在国内通常需要代理。',
+  'ai.error.insecure': '这个地址用的是 http，只有本机（localhost 或 127.0.0.1）可以用。其他地址请换成 https。',
   'ai.error.cancelled': '已取消。',
   'ai.error.unknown': '请求失败，服务商拒绝了这次请求。',
   'translate.source.connectAi': '接入 AI',

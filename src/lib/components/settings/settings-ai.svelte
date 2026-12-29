@@ -42,6 +42,7 @@
     probeLocalModels,
     resolveLocalModel
   } from '$lib/data/ai/local-model';
+  import { classifyAiError } from '$lib/data/ai/ai-client';
   import { isTauri } from '$lib/data/env';
   import { t } from '$lib/i18n';
 
@@ -138,7 +139,7 @@
          same opaque TypeError in the browser, so the raw reason is shown
          rather than guessed at. -->
     <p class="mb-3 rounded border border-current/20 p-2 text-xs text-muted leading-relaxed">
-      {$localProbe$.error}
+      {classifyAiError($localProbe$.error) === 'insecure' ? $t('ai.error.insecure') : $localProbe$.error}
       {#if !isTauri()}
         <br />
         {$t('settings.ai.corsHint')}
