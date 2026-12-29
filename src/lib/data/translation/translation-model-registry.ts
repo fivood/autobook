@@ -1,72 +1,94 @@
 /**
- * Translation-model capability scoring.
+ * Which installed local model does which job.
  *
- * The old default "pick the largest local model" is wrong for translation:
- * a big general chat model isn't necessarily a good translator, and a small
- * translation-specialized model usually beats it. Score order:
+ * "The largest one installed" is wrong as soon as a translation-only model is
+ * among them. Hy-MT2 7B outranks Qwen3.5 4B on size, but it only translates:
+ * asked for a gloss, a correction or tags it answers with a translation. The
+ * other way round, it translates a book better than a general model twice its
+ * size. So the two kinds are told apart first and size only breaks ties:
  *
- *   translation-specialized (Hy-MT2) > multilingual-general > largest-parameter
+ *   - books and documents → a translation model
+ *   - comic bubbles, review pass, and every non-translation feature → a
+ *     general model
  *
- * Used by the workbench to pick a sensible default for the *draft* pass.
- * Review passes keep using the user's configured generic LLM.
+ * The split is per document, never per sentence: on an 8 GB card the two
+ * models don't fit together, and every switch costs a reload of 5–10 s.
+ *
+ * A model the reader picked by hand always wins. Free of app imports so the
+ * node tests can load it.
  */
 
 import type { ModelInfo } from 'translator-workbench';
 
-/** Model name fragments that identify translation-specialized models. */
-const TRANSLATION_SPECIALIZED = [
-  /hy-mt2/i,
-  /hy-mt2/i,
-  /qwen-mt/i,
-  /seamless/i,
-  /nllb/i,
-  /m2m/i,
-  /madlad/i
-];
+/**
+ * Translation-only models, by the way they are named: an `mt` token
+ * (hy-mt2, HY-MT1.5, hunyuan-mt, qwen-mt, opus-mt), "translat…"
+ * (translategemma), or one of the older families that say neither.
+ */
+const TRANSLATION_ONLY = /(?<![a-z])mt(?![a-z])|translat|nllb|m2m|madlad|seamless/i;
 
 /** Fragments for multilingual general-purpose chat models. */
-const MULTILINGUAL_GENERAL = [
-  /qwen/i,
-  /gemma/i,
-  /aya/i,
-  /llama/i,
-  /mistral/i
-];
+const MULTILINGUAL_GENERAL = /qwen|gemma|aya|llama|mistral/i;
 
-function matches(model: ModelInfo, patterns: RegExp[]): boolean {
-  return patterns.some((re) => re.test(model.id));
+export function isTranslationModel(id: string): boolean {
+  return TRANSLATION_ONLY.test(id);
 }
 
 /**
- * Score a local model for the draft (translation) pass. Higher = better fit.
- * Translation-specialized wins regardless of size; then multilingual-general;
- * then fall back to parameter count (the old behavior).
+ * Parameter counts arrive as strings like "14.8B" or "3B". Parsed to a number
+ * so tasks can require a minimum size — a 1.5B model is fine for glossing a
+ * word but should not be handed a chapter to translate.
  */
+export function parseParameterBillions(parameterSize: string | undefined): number {
+  const match = /([\d.]+)\s*([BM])/i.exec(parameterSize || '');
+  const value = Number(match?.[1]);
+  if (!match || !Number.isFinite(value)) return 0;
+  return match[2]?.toUpperCase() === 'M' ? value / 1000 : value;
+}
+
+/** Fit for translating long text. Higher is better. */
 export function scoreDraftModel(model: ModelInfo): number {
-  if (matches(model, TRANSLATION_SPECIALIZED)) return 1000;
-  if (matches(model, MULTILINGUAL_GENERAL)) {
-    return 500 + (parameterBillions(model) || 0);
-  }
-  return parameterBillions(model) || 0;
+  const billions = parseParameterBillions(model.parameterSize);
+  if (isTranslationModel(model.id)) return 1000 + billions;
+  return MULTILINGUAL_GENERAL.test(model.id) ? 500 + billions : billions;
 }
 
-/** Parse "14.8B" → 14.8 from parameterSize. */
-function parameterBillions(model: ModelInfo): number | null {
-  if (!model.parameterSize) return null;
-  const m = model.parameterSize.match(/[0-9]+(?:\.[0-9]+)?/);
-  return m ? Number(m[0]) : null;
-}
-
-/** Best local model for the draft pass, or undefined if none are usable. */
-export function pickDraftModel(models: ModelInfo[]): ModelInfo | undefined {
-  if (!models.length) return undefined;
+/** Best local model for a book or document, or undefined if none are installed. */
+export function pickDraftModel(models: readonly ModelInfo[]): ModelInfo | undefined {
   return [...models].sort((a, b) => scoreDraftModel(b) - scoreDraftModel(a))[0];
 }
 
-/** Best local model for the review pass (generic chat, not translation). */
-export function pickReviewModel(models: ModelInfo[]): ModelInfo | undefined {
-  if (!models.length) return undefined;
-  const usable = [...models].filter((m) => !matches(m, TRANSLATION_SPECIALIZED));
-  const pool = usable.length ? usable : models;
-  return [...pool].sort((a, b) => (parameterBillions(b) || 0) - (parameterBillions(a) || 0))[0];
+/**
+ * Largest installed model that can follow instructions, or undefined.
+ * `minBillions` lets a task decline a model too small for it. A machine with
+ * nothing but a translation model gets undefined, so those features fall back
+ * to the cloud or stay hidden instead of answering with a translation.
+ */
+export function pickGeneralModel(
+  models: readonly ModelInfo[],
+  minBillions = 0
+): ModelInfo | undefined {
+  return models
+    .filter(
+      (m) => !isTranslationModel(m.id) && parseParameterBillions(m.parameterSize) >= minBillions
+    )
+    .sort(
+      (a, b) =>
+        parseParameterBillions(b.parameterSize) - parseParameterBillions(a.parameterSize) ||
+        (b.size || 0) - (a.size || 0)
+    )[0];
+}
+
+/** `long`: books and documents. `short`: comic bubbles. `review`: polishing a draft. */
+export type TranslationKind = 'long' | 'short' | 'review';
+
+/** Model id for a translation job; '' when nothing is installed. */
+export function pickTranslationModel(
+  models: readonly ModelInfo[],
+  kind: TranslationKind,
+  chosen = ''
+): string {
+  if (chosen && models.some((m) => m.id === chosen)) return chosen;
+  const general = kind === 'long' ? undefined : pickGeneralModel(models);
+  return (general || pickDraftModel(models))?.id || '';
 }

@@ -7,18 +7,20 @@
  * sees no banners, no modals and no nagging; the affected controls simply
  * report why they are unavailable when the user goes looking.
  *
- * The default model is "the largest one installed", on the assumption that a
+ * The default is the largest general model installed, on the assumption that a
  * user who pulled a big model did so because it is the one they actually use.
- * `aiLocalModel$` overrides it whenever they prefer something else.
+ * Translation-only models are left to the translation workbench (see
+ * translation-model-registry.ts). `aiLocalModel$` overrides the default.
  */
 
 import { aiLocalBaseUrl$, aiLocalModel$ } from '$lib/data/store';
 import { writableSubject } from '$lib/functions/svelte/store';
 import { aiFetch } from '$lib/data/ai/ai-client';
+import { pickGeneralModel } from '$lib/data/translation/translation-model-registry';
 
 export interface LocalModelInfo {
   id: string;
-  /** Bytes on disk. Drives the "largest installed" default. */
+  /** Bytes on disk. */
   size: number;
   family?: string;
   parameterSize?: string;
@@ -50,29 +52,6 @@ interface OllamaTagsResponse {
     size?: number;
     details?: { family?: string; parameter_size?: string; quantization_level?: string };
   }>;
-}
-
-/**
- * Parameter counts arrive as strings like "14.8B" or "3B". Parsed to a number
- * so tasks can require a minimum size — a 1.5B model is fine for glossing a
- * word but should not be handed a chapter to translate.
- */
-export function parseParameterBillions(parameterSize: string | undefined): number {
-  if (!parameterSize) return 0;
-  const match = /([\d.]+)\s*([BM])/i.exec(parameterSize);
-  if (!match) return 0;
-  const value = Number(match[1]);
-  if (!Number.isFinite(value)) return 0;
-  return match[2]?.toUpperCase() === 'M' ? value / 1000 : value;
-}
-
-/** Largest installed model wins — see the file header for why. */
-export function pickDefaultLocalModel(models: readonly LocalModelInfo[]): string {
-  let best: LocalModelInfo | undefined;
-  for (const model of models) {
-    if (!best || model.size > best.size) best = model;
-  }
-  return best?.id || '';
 }
 
 export async function probeLocalModels(force = false): Promise<LocalProbeState> {
@@ -166,8 +145,5 @@ export function resolveLocalModel(minBillions = 0): string {
   // a different model would be worse than a mediocre answer.
   if (chosen) return chosen.id;
 
-  const eligible = minBillions
-    ? state.models.filter((model) => parseParameterBillions(model.parameterSize) >= minBillions)
-    : state.models;
-  return pickDefaultLocalModel(eligible);
+  return pickGeneralModel(state.models, minBillions)?.id || '';
 }

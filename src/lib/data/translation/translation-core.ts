@@ -33,7 +33,9 @@ const ollamaNoThinking: AiFetch = (input, init) => {
 };
 const ollamaFetch = ollamaNoThinking as unknown as typeof fetch;
 import { aiApiKey$, aiBaseUrl$, aiLocalBaseUrl$, aiModel$, aiProvider$, qwenMtApiKey$, qwenMtBaseUrl$, qwenMtModel$ } from '$lib/data/store';
+import { OllamaMtProvider } from '$lib/data/translation/ollama-mt-provider';
 import { QwenMtProvider } from '$lib/data/translation/qwen-mt-provider';
+import { isTranslationModel } from '$lib/data/translation/translation-model-registry';
 import { tImmediate } from '$lib/i18n';
 
 /**
@@ -123,9 +125,10 @@ export async function listLocalTranslationModels(): Promise<ModelInfo[]> {
   return new OllamaProvider({ baseUrl: localTranslationBaseUrl(), fetchImpl: ollamaFetch }).listModels();
 }
 
-/** Provider for the draft pass, pointed at the configured local runtime. */
-export function createLocalTranslationProvider(): OllamaProvider {
-  return new OllamaProvider({ baseUrl: localTranslationBaseUrl(), fetchImpl: ollamaFetch });
+/** Local provider for `model`; translation-only models need their own prompt. */
+export function createLocalTranslationProvider(model: string): OllamaProvider {
+  const options = { baseUrl: localTranslationBaseUrl(), fetchImpl: ollamaFetch };
+  return isTranslationModel(model) ? new OllamaMtProvider(options) : new OllamaProvider(options);
 }
 
 const TRANSLATION_SCHEMA = {

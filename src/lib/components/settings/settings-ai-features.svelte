@@ -35,10 +35,10 @@
   // Tiers and sizes are the ones each feature passes to resolveEndpoint.
   // labelKey / titleKey so the i18n test sees these keys.
   $: rows = [
-    { labelKey: 'settings.ai.feature.assistant', titleKey: 'settings.ai.feature.assistantHint', model: using('prefer-cloud', 7, $t, deps) },
+    { labelKey: 'settings.ai.feature.assistant', titleKey: 'settings.ai.feature.assistantHint', model: using('prefer-cloud', 4, $t, deps) },
     { labelKey: 'settings.ai.feature.gloss', titleKey: 'settings.ai.feature.glossHint', model: using('prefer-local', 1.5, $t, deps), toggle: 'gloss' },
     { labelKey: 'settings.ai.feature.ocrCorrect', titleKey: 'settings.ai.feature.ocrCorrectHint', model: using('prefer-local', 3, $t, deps), toggle: 'ocr' },
-    { labelKey: 'settings.ai.feature.autotag', titleKey: 'settings.ai.feature.autotagHint', model: using('prefer-local', 7, $t, deps) },
+    { labelKey: 'settings.ai.feature.autotag', titleKey: 'settings.ai.feature.autotagHint', model: using('prefer-local', 4, $t, deps) },
     { labelKey: 'settings.ai.feature.translate', titleKey: 'settings.ai.feature.translateHint', model: $t('settings.ai.feature.translateModel') }
   ];
 </script>

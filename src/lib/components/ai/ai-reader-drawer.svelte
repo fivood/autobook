@@ -84,10 +84,11 @@
   /**
    * Below this a local model is not offered for the assistant: it has to
    * follow a multi-rule system prompt over ~8k chars of retrieved text, and
-   * smaller models ignore the spoiler rules. An explicit choice in settings
+   * smaller models ignore the spoiler rules. Was 7 until Qwen3.5 4B kept them
+   * even when told "I don't mind spoilers". An explicit choice in settings
    * still wins (resolveLocalModel honours it).
    */
-  const LOCAL_MIN_BILLIONS = 7;
+  const LOCAL_MIN_BILLIONS = 4;
 
   function pickEndpoint() {
     const ep = resolveEndpoint('prefer-cloud', LOCAL_MIN_BILLIONS);

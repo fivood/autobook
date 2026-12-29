@@ -38,11 +38,11 @@
   } from '$lib/data/store';
   import {
     localProbe$,
-    parseParameterBillions,
     probeLocalModels,
     resolveLocalModel
   } from '$lib/data/ai/local-model';
   import { classifyAiError } from '$lib/data/ai/ai-client';
+  import { parseParameterBillions, pickTranslationModel } from '$lib/data/translation/translation-model-registry';
   import { isTauri } from '$lib/data/env';
   import { t } from '$lib/i18n';
 
@@ -151,7 +151,7 @@
     <label class="mb-3 block">
       <span class="settings-field-label">{$t('settings.ai.localModel')}</span>
       <select class={inputClasses} bind:value={$aiLocalModel$}>
-        <option value="">{$t('settings.ai.autoLargest', { model: autoPick })}</option>
+        <option value="">{$t('settings.ai.autoPick', { model: autoPick })}</option>
         {#each models as m (m.id)}
           <option value={m.id}>
             {m.id}
@@ -201,7 +201,12 @@
     <label class="mb-3 block">
       <span class="settings-field-label">{$t('settings.translate.localModel')}</span>
       <select class={inputClasses} bind:value={$translateLocalModel$}>
-        <option value="">{$t('settings.ai.autoLargest', { model: autoPick })}</option>
+        <option value="">
+          {$t('settings.translate.autoByText', {
+            long: pickTranslationModel(models, 'long'),
+            short: pickTranslationModel(models, 'short')
+          })}
+        </option>
         {#each models as m (m.id)}
           <option value={m.id}>{m.id}</option>
         {/each}

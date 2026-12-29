@@ -53,13 +53,13 @@
   let selectionKey = '';
 
   onMount(() => {
-    // 7B floor. Unlike glossing or OCR correction, tagging a book the file
+    // 4B floor. Unlike glossing or OCR correction, tagging a book the file
     // said nothing about runs on world knowledge alone, and a small model
     // answers confidently and wrongly instead of returning the empty array
     // the prompt asks for. Below this the suggestions cost more to review
-    // than they save.
+    // than they save. (Was 7B; Qwen3.5 4B does return the empty array.)
     probeLocalModels()
-      .then(() => (endpoint = resolveEndpoint('prefer-local', 7)))
+      .then(() => (endpoint = resolveEndpoint('prefer-local', 4)))
       .catch(() => {
         // No runtime simply leaves `endpoint` undefined and hides the button.
       })

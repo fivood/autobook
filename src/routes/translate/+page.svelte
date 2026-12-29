@@ -29,7 +29,7 @@
   import { probeLocalModels } from '$lib/data/ai/local-model';
   import { createComicStorage } from '$lib/data/translation/comic-storage';
   import { isOcrDownloaded } from '$lib/data/models-registry';
-  import { pickDraftModel } from '$lib/data/translation/translation-model-registry';
+  import { pickTranslationModel } from '$lib/data/translation/translation-model-registry';
   import { ComicAdapter, type OcrEngineLanguage } from 'translator-workbench';
   import { aiApiKey$, aiBaseUrl$, aiModel$, aiProvider$, aiOcrCorrectEnabled$, database, ocrModelProfile$, translateBatchSegments$, translateChunkChars$, translateComicAutoOcr$, translateDraftSource$, translateLamaEndpoint$, translateLocalModel$, translateMaxSourceChars$, translateOcrLang$, translateReviewSource$, translateTargetLang$ } from '$lib/data/store';
   import { DEFAULT_GLOSSARY_PROFILE_ID, getGlossaryProfile, getLatestTranslationJob, saveGlossaryProfile, saveTranslationJob, deleteTranslationJob } from '$lib/data/translation/translation-job-store';
@@ -53,9 +53,7 @@
   let reuseWorldGlossary = true;
   let saveToWorldGlossary = true;
   let selectedModel = translateLocalModel$.getValue() || '';
-  // Review pass uses its own local model — the draft defaults to a
-  // translation-specialized model (Hy-MT2), review should stay on a general
-  // chat model. Kept independent so picking one doesn't force the other.
+  // Independent of the draft's: a translation-only model can't polish a draft.
   let reviewLocalModel = '';
   let modelSelectionTouched = false;
   let targetLanguage = translateTargetLang$.getValue() || 'zh-CN';
@@ -70,22 +68,31 @@
     targetLanguage: targetLanguage,
     draftSource: translateDraftSource$.getValue(),
     reviewSource: translateReviewSource$.getValue(),
-    localModel: selectedModel,
     chunkChars: markdownChunkChars
   };
 
   $: targetLangOverridden = targetLanguage !== defaults.targetLanguage;
   $: draftSourceOverridden = $translateDraftSource$ !== defaults.draftSource;
   $: reviewSourceOverridden = $translateReviewSource$ !== defaults.reviewSource;
-  $: localModelOverridden = selectedModel !== defaults.localModel;
+  // Comic bubbles are the short text in this app; books, documents and scanned
+  // PDFs are long. Why they get different models: translation-model-registry.
+  // Read off sourcePath: a scanned PDF's document says `format: 'cbz'` too.
+  $: textKind = /\.cb[zr]$/i.test(translationDocument?.sourcePath || '') ? ('short' as const) : ('long' as const);
+  $: autoDraftModel = pickTranslationModel(models, textKind, $translateLocalModel$);
+  $: autoReviewModel = pickTranslationModel(models, 'review', $translateLocalModel$);
+  $: if (models.length && (!modelSelectionTouched || !models.some((m) => m.id === selectedModel))) selectedModel = autoDraftModel;
+  $: reviewLocalModel = autoReviewModel;
+  $: localModelOverridden = !!autoDraftModel && selectedModel !== autoDraftModel;
+  $: reviewModelOverridden = !!autoReviewModel && reviewLocalModel !== autoReviewModel;
   $: chunkCharsOverridden = markdownChunkChars !== defaults.chunkChars;
 
-  function resetField(field: keyof typeof defaults) {
+  function resetField(field: keyof typeof defaults | 'localModel' | 'reviewModel') {
     switch (field) {
       case 'targetLanguage': targetLanguage = defaults.targetLanguage; break;
       case 'draftSource': $translateDraftSource$ = defaults.draftSource; break;
       case 'reviewSource': $translateReviewSource$ = defaults.reviewSource; break;
-      case 'localModel': selectedModel = defaults.localModel; modelSelectionTouched = false; break;
+      case 'localModel': modelSelectionTouched = false; break;
+      case 'reviewModel': reviewLocalModel = autoReviewModel; break;
       case 'chunkChars': markdownChunkChars = defaults.chunkChars; break;
     }
   }
@@ -187,10 +194,14 @@
       : jobStatus;
 
   onMount(async () => {
-    // Warm the shared local-model probe so the comic OCR correction step can
-    // resolve a local endpoint without a settings detour. TTL-cached; the
-    // reader/settings routes usually probed it already.
-    probeLocalModels().catch(() => {
+    // Fills the model pickers without a click on 检查模型, and warms the shared
+    // probe so the comic OCR correction step can resolve a local endpoint.
+    // TTL-cached; the reader/settings routes usually probed it already.
+    probeLocalModels().then((probe) => {
+      if (!probe.models.length) return;
+      models = probe.models;
+      runtimeMessage = tImmediate('settings.ai.foundModels', { n: models.length });
+    }).catch(() => {
       // Absent runtime leaves the probe 'unavailable'; correction falls back
       // to raw OCR — no UI should appear over a dead runtime.
     });
@@ -726,15 +737,6 @@
       const health = await checkLocalTranslationRuntime();
       runtimeMessage = health.message;
       models = health.ok ? await listLocalTranslationModels() : [];
-      if (models.length && (!modelSelectionTouched || !models.some((model) => model.id === selectedModel))) {
-        const preferred = translateLocalModel$.getValue();
-        // Draft-pass default: translation-specialized model (e.g. Hy-MT2)
-        // wins over the biggest general chat model. Review can still pick any.
-        const recommended = pickDraftModel(models);
-        selectedModel = (preferred && models.some((m) => m.id === preferred))
-          ? preferred
-          : (recommended?.id || bestLocalModel(models));
-      }
     } catch (error) {
       runtimeMessage = tImmediate('translate.runtime.unavailable');
       errorMessage = error instanceof Error ? error.message : String(error);
@@ -808,18 +810,6 @@
     glossaryTargets = { ...glossaryTargets, [source]: (event.currentTarget as HTMLInputElement).value };
   }
 
-  // Local-model ranking. Overlaps with pickDefaultLocalModel / parseParameterBillions
-  // in $lib/data/ai/local-model.ts, which lands with the AI branch — fold this
-  // into that one once both are on the same branch.
-  function localModelScore(model: ModelInfo) {
-    const parameterSize = Number(model.parameterSize?.match(/[0-9]+(?:\.[0-9]+)?/i)?.[0] || 0);
-    return parameterSize || model.size || 0;
-  }
-
-  function bestLocalModel(modelList: ModelInfo[]) {
-    return [...modelList].sort((left, right) => localModelScore(right) - localModelScore(left))[0]?.id || selectedModel;
-  }
-
   async function startDraftTranslation() {
     if (!translationDocument || !translationJob) return;
     const job = translationJob;
@@ -836,7 +826,7 @@
     const abortController = new AbortController();
     activeAbortController = abortController;
     try {
-      const provider = draftIsCloud ? createDraftProvider() : createLocalTranslationProvider();
+      const provider = draftIsCloud ? createDraftProvider() : createLocalTranslationProvider(selectedModel);
       const model = draftIsCloud ? draftModel() : selectedModel;
       const batchSegments = Number(translateBatchSegments$.getValue()) || 3;
       const maxSourceChars = Number(translateMaxSourceChars$.getValue()) || 12000;
@@ -895,7 +885,7 @@
   }
 
   function reviewProvider() {
-    return reviewIsCloud ? createCloudTranslationProvider() : createLocalTranslationProvider();
+    return reviewIsCloud ? createCloudTranslationProvider() : createLocalTranslationProvider(reviewModel());
   }
 
   function reviewModel() {
@@ -1427,8 +1417,8 @@
           <div class="text-sm">
             <span class="flex items-center gap-1">
               Ollama
-              {#if localModelOverridden}
-                <button class="btn-icon btn-icon-sm -my-0.5 opacity-50 hover:opacity-100" title={$t('translate.override.reset')} on:click={() => resetField('localModel')}>
+              {#if reviewModelOverridden}
+                <button class="btn-icon btn-icon-sm -my-0.5 opacity-50 hover:opacity-100" title={$t('translate.override.reset')} on:click={() => resetField('reviewModel')}>
                   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor" class="h-3 w-3"><path d="M13.5 3.5a.5.5 0 0 0-.5.5v.3l-.7-.7a5 5 0 1 0 .2 7.3.5.5 0 1 0-.7-.7 4 4 0 1 1-.2-5.8l.7.7H12a.5.5 0 0 0 0 1h2a.5.5 0 0 0 .5-.5V4a.5.5 0 0 0-.5-.5z"/></svg>
                 </button>
               {/if}
