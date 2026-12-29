@@ -36,6 +36,7 @@ export default {
   'reader.close': '‹ 閉じる',
   'reader.immersiveOn': '没入モード',
   'reader.immersiveOff': '没入モードを終了',
+  'reader.showBar': 'コントロールを表示',
   'reader.progressAria': '本日の累計（他デバイス含む）',
   'reader.pdfProgress': '{cur}/{total} ページ · {duration}',
   'reader.textProgress': '{pct}% · {duration}',

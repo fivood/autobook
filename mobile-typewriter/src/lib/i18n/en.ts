@@ -36,6 +36,7 @@ export default {
   'reader.close': '‹ Close',
   'reader.immersiveOn': 'Immersive mode',
   'reader.immersiveOff': 'Exit immersive',
+  'reader.showBar': 'Show controls',
   'reader.progressAria': "Today's total (incl. other devices)",
   'reader.pdfProgress': '{cur}/{total} pages · {duration}',
   'reader.textProgress': '{pct}% · {duration}',

@@ -44,6 +44,7 @@ export default {
   'reader.close': '‹ 关闭',
   'reader.immersiveOn': '沉浸模式',
   'reader.immersiveOff': '退出沉浸',
+  'reader.showBar': '展开控制栏',
   'reader.progressAria': '今日累计 (含其它设备)',
   'reader.pdfProgress': '{cur}/{total} 页 · {duration}',
   'reader.textProgress': '{pct}% · {duration}',

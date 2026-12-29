@@ -81,10 +81,20 @@
   let autoResumeOnVisible = true;
   let wasPlayingBeforeHide = false;
   let immersive = false;
-  // Immersive mode briefly shows chrome on tap, then auto-hides again.
+  // Hidden bars can be shown briefly over the text, then auto-hide again.
   let chromeFlashUntil = 0;
   let chromeFlashTimer: ReturnType<typeof setTimeout> | undefined;
-  $: chromeVisible = !immersive || Date.now() < chromeFlashUntil;
+  /** Playback puts the bottom bar away and pausing leaves it away: only the
+   * mini buttons or a swipe bring it back, so neither one moves the page. */
+  let barAway = false;
+  let tocOpen = false;
+  // Before the derived flags: Svelte runs `$:` once per update, and what this
+  // call assigns isn't visible to it as a dependency.
+  $: if (playing) putBarAway();
+  $: typewriterView = !!book && readMode === 'typewriter';
+  $: flashing = Date.now() < chromeFlashUntil;
+  $: chromeVisible = !immersive || flashing;
+  $: barVisible = flashing || !(immersive || (barAway && typewriterView));
   /** 'typewriter' = char-by-char reveal driven by the engine (current
    * default); 'scroll' = render the whole book and let the user swipe
    * through it like a normal ebook. Stored separately from playing
@@ -474,6 +484,8 @@
     revealed = 0;
     total = 0;
     playing = false;
+    barAway = false;
+    tocOpen = false;
   }
 
   /** The key a text book's place and cached file are saved under. */
@@ -758,27 +770,41 @@
     const dt = ev.timeStamp - tapDownT;
     const scrollMoved = Math.abs((viewport?.scrollTop ?? 0) - tapDownScrollTop) > 4;
     if (dx > 10 || dy > 10 || dt > 350 || scrollMoved) return;
-    // In immersive mode the first tap reveals chrome instead of toggling
-    // play. Lets the user find the speed / close buttons without
-    // turning immersive off.
-    if (immersive && !chromeVisible) {
-      flashChrome();
+    // A tap on typewriter text only ever plays or pauses, full screen
+    // included: showing the bars first covered the text and made every
+    // pause two taps. The mini buttons are the way to the bars there.
+    if (typewriterView) {
+      togglePlay();
       return;
     }
     // Manual-reading surfaces (PDF, scroll mode) have no play/pause
-    // concept — tap is only for the immersive chrome-flash above.
+    // concept — tap only reveals the bars in immersive mode.
     // Selection still works because the text layer spans capture
     // pointer events before bubbling here.
-    if (pdfBook || readMode === 'scroll') return;
-    togglePlay();
+    if (immersive && !chromeVisible) flashChrome();
   }
 
-  function flashChrome() {
-    chromeFlashUntil = Date.now() + 2400;
+  function flashChrome(ms = 2400) {
+    chromeFlashUntil = Date.now() + ms;
     clearTimeout(chromeFlashTimer);
     chromeFlashTimer = setTimeout(() => {
-      chromeFlashUntil = 0;
-    }, 2500);
+      // Don't pull the chapter list away from someone reading it.
+      if (tocOpen && typewriterView) flashChrome(ms);
+      else chromeFlashUntil = 0;
+    }, ms + 100);
+  }
+
+  function putBarAway() {
+    barAway = true;
+    tocOpen = false;
+    chromeFlashUntil = 0;
+    clearTimeout(chromeFlashTimer);
+  }
+
+  /** Mini menu button: stays while paused, leaves by itself otherwise. */
+  function showBar() {
+    if (immersive || playing) flashChrome(4000);
+    else barAway = false;
   }
 
   // Swipe the bottom bar down to go full screen (both bars away), up to pin
@@ -792,7 +818,7 @@
     barDownX = ev.clientX;
     barDownY = ev.clientY;
     // A flashed bar would slide away under a slow thumb mid-swipe.
-    if (immersive) flashChrome();
+    if (flashing) flashChrome(4000);
   }
   function onBarPointerUp(ev: PointerEvent) {
     if (!barTracking) return;
@@ -801,6 +827,7 @@
     const dy = ev.clientY - barDownY;
     if (Math.abs(dy) < 40 || Math.abs(dy) < Math.abs(dx) * 1.5) return;
     immersive = dy > 0;
+    barAway = false;
     chromeFlashUntil = 0;
     clearTimeout(chromeFlashTimer);
   }
@@ -882,6 +909,7 @@
   function jumpToChapter(idx: number) {
     if (!book || !engine) return;
     engine.seek(book.chapters[idx].startChar);
+    tocOpen = false;
   }
 
   function restart() {
@@ -990,7 +1018,13 @@
     </footer>
   </main>
 {:else}
-  <div class="reader" class:immersive class:chrome-hidden={!chromeVisible}>
+  <div
+    class="reader"
+    class:immersive
+    class:float-bar={immersive || typewriterView}
+    class:chrome-hidden={!chromeVisible}
+    class:bar-hidden={!barVisible}
+  >
     <header class="topbar">
       <button class="ghost" on:click={closeAnyBook}>{$t('reader.close')}</button>
       <div class="header-title">
@@ -1185,7 +1219,7 @@
            offset from the screen bottom fell behind once the bar grew a
            second row, and the pill sat on the mode switch. -->
       {#if readMode === 'typewriter' && book.chapters.length > 1}
-        <details class="toc">
+        <details class="toc" bind:open={tocOpen}>
           <summary>{$t('typewriter.tocSummary', { n: book.chapters.length })}</summary>
           <ul>
             {#each book.chapters as ch, i (i)}
@@ -1200,6 +1234,20 @@
         </details>
       {/if}
       </div>
+      {#if typewriterView && !barVisible}
+        <div class="mini-controls" class:playing>
+          <button on:click={showBar} title={$t('reader.showBar')} aria-label={$t('reader.showBar')}>
+            <svg viewBox="0 0 24 24" width="20" height="20"><path d="M6 14.5l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <button on:click={togglePlay} aria-label={playing ? $t('typewriter.pause') : $t('typewriter.play')}>
+            {#if playing}
+              <svg viewBox="0 0 24 24" width="20" height="20"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
+            {:else}
+              <svg viewBox="0 0 24 24" width="20" height="20"><path d="M7 5v14l12-7L7 5z"/></svg>
+            {/if}
+          </button>
+        </div>
+      {/if}
     {/if}
   </div>
 {/if}
@@ -1489,9 +1537,11 @@
      column, so the viewport gets the full screen. Left in flow, fading
      them out only left blank bands top and bottom that swallowed taps.
      A short fade keeps tap-to-flash from feeling jarring. The TOC lives
-     inside .controls and hides with it. */
+     inside .controls and hides with it. The typewriter's bottom bar floats
+     in every mode: it comes and goes with playback, and in flow each change
+     of the viewport's height scrolled the line being read. */
   .reader.immersive .topbar,
-  .reader.immersive .controls {
+  .reader.float-bar .controls {
     position: absolute;
     left: 0;
     right: 0;
@@ -1507,7 +1557,7 @@
   .reader.immersive {
     padding-bottom: 0;
   }
-  .reader.immersive .controls {
+  .reader.float-bar .controls {
     bottom: 0;
     padding-bottom: calc(0.6rem + env(safe-area-inset-bottom));
   }
@@ -1519,17 +1569,45 @@
     z-index: 4;
   }
   .reader.chrome-hidden .topbar,
-  .reader.chrome-hidden .controls {
+  .reader.bar-hidden .controls {
     opacity: 0;
     pointer-events: none;
     transform: translateY(var(--chrome-shift, 0));
     transition: opacity 200ms ease, transform 200ms ease;
   }
   .reader.chrome-hidden .topbar { --chrome-shift: -100%; }
-  .reader.chrome-hidden .controls { --chrome-shift: 100%; }
+  .reader.bar-hidden .controls { --chrome-shift: 100%; }
   .reader .topbar,
   .reader .controls {
     transition: opacity 180ms ease, transform 180ms ease;
+  }
+  /* Stand-in for the bottom bar while it's away. Sits below the caret line,
+     where the typewriter's text isn't revealed yet, and stays faint. */
+  .mini-controls {
+    position: absolute;
+    right: calc(env(safe-area-inset-right) + 0.6rem);
+    bottom: calc(env(safe-area-inset-bottom) + 0.6rem);
+    z-index: 4;
+    display: flex;
+    gap: 0.4rem;
+    opacity: 0.7;
+    transition: opacity 180ms ease;
+  }
+  .mini-controls.playing {
+    opacity: 0.35;
+  }
+  .mini-controls button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 999px;
+    background: var(--bg);
+    color: var(--fg);
+  }
+  .mini-controls svg {
+    fill: currentColor;
   }
   .immersive-toggle {
     font-size: 1.1rem;
