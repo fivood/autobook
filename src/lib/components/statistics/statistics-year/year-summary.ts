@@ -26,12 +26,6 @@ export interface YearSummaryInput {
   statistics: BooksDbStatistic[];
   /** All persisted sessions overlapping the year. */
   sessions: BooksDbSession[];
-  /**
-   * Book language by title, from the imported metadata or the book row.
-   * Optional: the export path doesn't load it, and the language breakdown is
-   * simply empty without it rather than wrong.
-   */
-  languageByTitle?: Map<string, string>;
 }
 
 export interface MonthlyBar {
@@ -85,41 +79,6 @@ export interface YearSummary {
   lastDay: { dateKey: string; titles: string[] } | null;
   /** null when no sessions land in this year — earlier data doesn't have them. */
   sessionStats: SessionStats | null;
-  weekSplit: WeekSplit;
-  sessionBuckets: SessionBuckets | null;
-  structure: YearStructure;
-}
-
-/** Reading time on weekdays vs weekends, from the daily rows. */
-export interface WeekSplit {
-  weekdaySeconds: number;
-  weekendSeconds: number;
-  weekdayDays: number;
-  weekendDays: number;
-}
-
-/** How single sittings were distributed, in minutes-per-session buckets. */
-export interface SessionBuckets {
-  /** Upper bound of each bucket in minutes; the last one is open-ended. */
-  edges: number[];
-  counts: number[];
-}
-
-/**
- * What kind of books the year was made of.
- *
- * "Image" here means page-measured — the tracker recorded a page total for
- * the book instead of characters, which is exactly the comic / un-OCR'd scan
- * case. There is no stored format field to ask, and inventing one from the
- * file extension would be a guess; how the book was *counted* is a fact.
- */
-export interface YearStructure {
-  textSeconds: number;
-  textBooks: number;
-  imageSeconds: number;
-  imageBooks: number;
-  /** Descending by time. `language` is '' for books with none recorded. */
-  byLanguage: { language: string; seconds: number; books: number }[];
 }
 
 export interface SessionStats {
@@ -207,7 +166,7 @@ function binHourHistogram(session: BooksDbSession, out: number[]) {
 }
 
 export function computeYearSummary(input: YearSummaryInput): YearSummary {
-  const { year, startDayHours, statistics, sessions, languageByTitle } = input;
+  const { year, startDayHours, statistics, sessions } = input;
   const { startDateKey, endDateKey } = yearBounds(year, startDayHours);
 
   const inYearStats = statistics.filter(
@@ -392,78 +351,8 @@ export function computeYearSummary(input: YearSummaryInput): YearSummary {
     };
   }
 
-  // Weekday vs weekend, by the day key the tracker already binned rows into.
-  const weekSplit: WeekSplit = {
-    weekdaySeconds: 0,
-    weekendSeconds: 0,
-    weekdayDays: 0,
-    weekendDays: 0
-  };
-  for (const [dateKey, bucket] of perDay) {
-    const [y, m, d] = dateKey.split('-').map(Number);
-    const dow = new Date(y, (m || 1) - 1, d || 1).getDay();
-    const weekend = dow === 0 || dow === 6;
-    if (weekend) {
-      weekSplit.weekendSeconds += bucket.seconds;
-      if (bucket.seconds) weekSplit.weekendDays += 1;
-    } else {
-      weekSplit.weekdaySeconds += bucket.seconds;
-      if (bucket.seconds) weekSplit.weekdayDays += 1;
-    }
-  }
-
-  // How long a single sitting tends to run. Edges chosen so the buckets read
-  // as habits ("a few minutes" / "half an hour" / "an evening"), not deciles.
-  let sessionBuckets: SessionBuckets | null = null;
-  if (inYearSessions.length) {
-    const edges = [5, 15, 30, 60, 120];
-    const counts = new Array(edges.length + 1).fill(0);
-    for (const session of inYearSessions) {
-      const minutes = (session.durationSec || 0) / 60;
-      let slot = edges.findIndex((edge) => minutes < edge);
-      if (slot < 0) slot = edges.length;
-      counts[slot] += 1;
-    }
-    sessionBuckets = { edges, counts };
-  }
-
-  // Book mix. `perTitle` already knows whether a book was counted in pages,
-  // which is the only trustworthy text-vs-image signal in the data.
-  const structure: YearStructure = {
-    textSeconds: 0,
-    textBooks: 0,
-    imageSeconds: 0,
-    imageBooks: 0,
-    byLanguage: []
-  };
-  const langMap = new Map<string, { seconds: number; books: number }>();
-  for (const bucket of perTitle.values()) {
-    // Opening a book writes a row for that day even if nothing is read, so
-    // counting every title would claim 12 books read in a year that had one.
-    if (!bucket.seconds) continue;
-    if (bucket.pages) {
-      structure.imageSeconds += bucket.seconds;
-      structure.imageBooks += 1;
-    } else {
-      structure.textSeconds += bucket.seconds;
-      structure.textBooks += 1;
-    }
-    // 'zh-CN' and 'zh' are the same shelf to a reader.
-    const language = (languageByTitle?.get(bucket.title) || '').split('-')[0].toLowerCase();
-    const entry = langMap.get(language) || { seconds: 0, books: 0 };
-    entry.seconds += bucket.seconds;
-    entry.books += 1;
-    langMap.set(language, entry);
-  }
-  structure.byLanguage = [...langMap]
-    .map(([language, entry]) => ({ language, ...entry }))
-    .sort((a, b) => b.seconds - a.seconds);
-
   return {
     year,
-    weekSplit,
-    sessionBuckets,
-    structure,
     totalSeconds,
     totalChars,
     totalPages,

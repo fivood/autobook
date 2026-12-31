@@ -10,7 +10,10 @@
     BooksDbSession,
     BooksDbStatistic
   } from '$lib/data/database/books-db/versions/books-db';
-  import { computePeriodSummary } from '$lib/components/statistics/session-summary';
+  import {
+    computePeriodSummary,
+    SESSION_LENGTH_EDGES
+  } from '$lib/components/statistics/session-summary';
   import { resolvePeriod } from '$lib/components/statistics/statistics-period';
   import { t } from '$lib/i18n';
 
@@ -135,6 +138,24 @@
         {formatDuration(summary.sessionStats.longestSeconds)}
       </div>
     </div>
+  </div>
+  <h3 class="mb-2 text-sm text-muted">{$t('stats.year.sessionLengths')}</h3>
+  <div class="mb-6 flex flex-wrap gap-2 text-xs">
+    {#each summary.sessionStats.lengthCounts as count, i (i)}
+      <div class="rounded border border-current/20 px-2 py-1">
+        <span class="text-muted"
+          >{i === 0
+            ? $t('stats.year.bucketUnder', { max: SESSION_LENGTH_EDGES[0] })
+            : i === SESSION_LENGTH_EDGES.length
+              ? $t('stats.year.bucketOver', { min: SESSION_LENGTH_EDGES[i - 1] })
+              : $t('stats.year.bucketRange', {
+                  min: SESSION_LENGTH_EDGES[i - 1],
+                  max: SESSION_LENGTH_EDGES[i]
+                })}</span
+        >
+        <span class="tabular-nums">{count}</span>
+      </div>
+    {/each}
   </div>
 {:else}
   <h3 class="mb-2 mt-6 text-sm text-muted">{$t('stats.sessions.sessionTotals')}</h3>

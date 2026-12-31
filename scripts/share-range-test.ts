@@ -8,7 +8,7 @@ import {
   extremes,
   hourRows,
   niceStep
-} from '../src/lib/components/statistics/statistics-year/share-range.ts';
+} from '../src/lib/components/statistics/statistics-summary/share-range.ts';
 
 const row = (dateKey: string, readingTime: number, extra = {}) =>
   ({ title: 'a', dateKey, readingTime, charactersRead: 10, ...extra }) as any;
@@ -36,7 +36,7 @@ test('buckets add up, ignore other days, and know which are cut short', () => {
     startKey: '2025-07-10',
     seconds: 120,
     days: 1,
-    chars: 20,
+    chars: 10,
     pages: 7,
     whole: false
   });

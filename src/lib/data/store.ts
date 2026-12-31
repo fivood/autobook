@@ -830,13 +830,13 @@ export const lastExportedTypes$ = writableArrayLocalStorageSubject<StorageDataTy
  * costs one click on the next mystery, which does not justify a migration.
  */
 /**
- * Year-view modules the reader has switched off. Stored as the hidden set
- * rather than the visible one so a module added in a later release shows up
+ * Summary blocks the reader has switched off. Stored as the hidden set
+ * rather than the visible one so a block added in a later release shows up
  * by default instead of staying invisible until someone finds the toggle.
  */
-export const yearModulesHidden$ = writableSetLocalStorageSubject<string>()(
-  'yearModulesHidden',
-  new Set<string>()
+export const summaryBlocksHidden$ = writableSetLocalStorageSubject<string>()(
+  'summaryBlocksHidden',
+  new Set<string>(['structure'])
 );
 
 export const aiSpoilerSafeTitles$ = writableSetLocalStorageSubject<string>()(
@@ -868,12 +868,13 @@ export const lastStatisticsTab$ = writableStringLocalStorageSubject<StatisticsTa
   'lastStatisticsTab',
   StatisticsTab.MAIN
 );
-// Auto-heal legacy values: 1.20.0 removed the OVERVIEW (日历) tab.
-// Users upgrading with that value stored would land on an empty view.
+// Auto-heal legacy values: 1.20.0 removed the OVERVIEW (日历) tab, 1.65.4 made
+// the YEAR (年度) tab part of the summary. Users upgrading with one of those
+// stored would land on an empty view.
 if (typeof window !== 'undefined') {
   const valid = new Set<string>(Object.values(StatisticsTab));
   if (!valid.has(lastStatisticsTab$.getValue())) {
-    lastStatisticsTab$.next(StatisticsTab.MAIN);
+    lastStatisticsTab$.next(StatisticsTab.SUMMARY);
   }
 }
 

@@ -99,9 +99,11 @@ export function bucketRange(
     let seconds = 0;
     for (const row of perDay.get(key) || []) {
       seconds += row.readingTime || 0;
-      bucket.chars += row.charactersRead || 0;
-      // The tracker records a page total only for books measured in pages.
-      bucket.pages += row.sectionsTotal ? row.sectionsRead || 0 : 0;
+      // The tracker records a page total only for books measured in pages, and
+      // their pages as characters too.
+      const pages = row.sectionsTotal ? row.sectionsRead || 0 : 0;
+      bucket.pages += pages;
+      bucket.chars += pages ? 0 : row.charactersRead || 0;
     }
     bucket.seconds += seconds;
     if (seconds) bucket.days += 1;

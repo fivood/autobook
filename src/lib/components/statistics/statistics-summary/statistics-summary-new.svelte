@@ -33,7 +33,6 @@
   export let endDate: string;
   export let startDayHours: number;
   export let titleFilter: Map<string, boolean>;
-  export let statisticsDateRangeLabel: string;
 
   const dispatch = createEventDispatcher<{
     delete: StatisticsDeleteRequest;
@@ -150,36 +149,9 @@
   }
 </script>
 
-<div class="my-4 text-muted">
-  {$t('stats.summary.header', { range: statisticsDateRangeLabel })}
-</div>
+<h3 class="mb-2 mt-6 text-heading font-semibold">{$t('stats.summary.daily')}</h3>
 
 {#if summary}
-  <div class="grid grid-cols-2 md:grid-cols-4 gap-3 my-4">
-    <div class="rounded border border-current/30 p-3">
-      <div class="text-xs text-muted">{$t('stats.summary.readDays')}</div>
-      <div class="text-heading font-semibold tabular-nums">{summary.activeDays}</div>
-    </div>
-    <div class="rounded border border-current/30 p-3">
-      <div class="text-xs text-muted">{$t('stats.summary.totalTime')}</div>
-      <div class="text-heading font-semibold tabular-nums">{formatDuration(summary.totalSeconds)}</div>
-    </div>
-    <div class="rounded border border-current/30 p-3">
-      <div class="text-xs text-muted">
-        {summary.totalPages ? $t('stats.summary.totalCharsAndPages') : $t('stats.summary.totalChars')}
-      </div>
-      <div class="text-heading font-semibold tabular-nums">
-        {formatChars(summary.totalChars)}{summary.totalPages
-          ? ` · ${tImmediate('stats.summary.pagesValue', { n: summary.totalPages })}`
-          : ''}
-      </div>
-    </div>
-    <div class="rounded border border-current/30 p-3">
-      <div class="text-xs text-muted">{$t('stats.summary.completedBooks')}</div>
-      <div class="text-heading font-semibold tabular-nums">{summary.totalCompleted}</div>
-    </div>
-  </div>
-
   {#if summary.rows.length === 0}
     <div class="text-muted text-sm py-6">{$t('stats.empty.period')}</div>
   {:else}

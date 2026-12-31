@@ -2,7 +2,6 @@
   import {
     faBook,
     faCalendarDays,
-    faChartPie,
     faClock,
     faGaugeHigh,
     faHighlighter,
@@ -56,7 +55,6 @@
     { key: StatisticsTab.BOOKS, labelKey: 'stats.tab.books', icon: faBook },
     { key: StatisticsTab.AUTHORS, labelKey: 'stats.tab.authors', icon: faUserPen },
     { key: StatisticsTab.SESSIONS, labelKey: 'stats.tab.sessions', icon: faClock },
-    { key: StatisticsTab.YEAR, labelKey: 'stats.tab.year', icon: faChartPie },
     { key: StatisticsTab.HIGHLIGHTS, labelKey: 'stats.tab.highlights', icon: faHighlighter }
   ];
 

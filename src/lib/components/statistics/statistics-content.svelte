@@ -13,9 +13,7 @@
   import StatisticsSummary from '$lib/components/statistics/statistics-summary/statistics-summary-new.svelte';
   import StatisticsManualEntryDialog from '$lib/components/statistics/statistics-manual-entry-dialog.svelte';
   import StatisticsHighlights from '$lib/components/statistics/statistics-highlights/statistics-highlights.svelte';
-  import StatisticsYear from '$lib/components/statistics/statistics-year/statistics-year.svelte';
-  import StatisticsShareDialog from '$lib/components/statistics/statistics-year/share-dialog.svelte';
-  import { computeYearSummary } from '$lib/components/statistics/statistics-year/year-summary';
+  import SummaryBlocks from '$lib/components/statistics/statistics-summary/summary-blocks.svelte';
   import type {
     StatisticsDeleteRequest,
     StatisticsEditRequest
@@ -409,53 +407,35 @@
   // panel is re-entered on every open so a fresh load happens then.
   let sessions: import('$lib/data/database/books-db/versions/books-db').BooksDbSession[] = [];
   let sessionsLoaded = false;
-  let sessionsLoading = false;
+  let sessionsLoading: Promise<void> | null = null;
 
+  /** Resolves once they are there, also when another tab began loading them. */
   async function ensureSessionsLoaded() {
-    if (sessionsLoaded || sessionsLoading) return;
-    sessionsLoading = true;
-    try {
-      sessions = await database.getAllSessions();
-      sessionsLoaded = true;
-    } finally {
-      sessionsLoading = false;
-    }
+    if (sessionsLoaded) return;
+    sessionsLoading ??= loadSessions().finally(() => (sessionsLoading = null));
+    await sessionsLoading;
+  }
+
+  async function loadSessions() {
+    sessions = await database.getAllSessions();
+    sessionsLoaded = true;
   }
 
   $: if (
     ($lastStatisticsTab$ === StatisticsTab.MAIN ||
       $lastStatisticsTab$ === StatisticsTab.SESSIONS ||
-      $lastStatisticsTab$ === StatisticsTab.YEAR) &&
+      $lastStatisticsTab$ === StatisticsTab.SUMMARY) &&
     !sessionsLoaded
   ) {
     ensureSessionsLoaded();
   }
 
-  // The year view picks its own year and ignores the period + title filter,
-  // like the exported year report does: "2026" is the whole of 2026 or it is
-  // not a year summary.
-  let selectedYear = new Date().getFullYear();
-
-  $: availableYears = [
+  /** The current one has its own preset. */
+  $: pastYears = [
     ...new Set(statisticsData.map((statistic) => Number(statistic.dateKey.slice(0, 4))))
   ]
-    .filter((year) => year > 0)
+    .filter((year) => year > 0 && year < new Date().getFullYear())
     .sort((a, b) => b - a);
-
-  $: if (availableYears.length && !availableYears.includes(selectedYear)) {
-    selectedYear = availableYears[0];
-  }
-
-  $: yearSummary =
-    $lastStatisticsTab$ === StatisticsTab.YEAR
-      ? computeYearSummary({
-          year: selectedYear,
-          startDayHours: $startDayHoursForTracker$,
-          statistics: statisticsData,
-          sessions,
-          languageByTitle
-        })
-      : null;
 
   // manualBooks + data metadata for the BOOKS / AUTHORS explorer tabs
   // (Phase C, 1.20.4). Same lazy pattern as sessions — cheap in-memory
@@ -465,42 +445,42 @@
   let bookMetadata: import('$lib/data/database/books-db/versions/books-db').BooksDbBookMetadata[] =
     [];
   let bookMetaLoaded = false;
-  let bookMetaLoading = false;
+  let bookMetaLoading: Promise<void> | null = null;
 
   async function ensureBookMetaLoaded() {
-    if (bookMetaLoaded || bookMetaLoading) return;
-    bookMetaLoading = true;
-    try {
-      const db = await database.db;
-      const [mBooks, imported, data, bookmarks] = await Promise.all([
-        database.getAllManualBooks(),
-        database.getAllBookMetadata(),
-        db.getAll('data'),
-        db.getAll('bookmark')
-      ]);
-      const bookmarkById = new Map(bookmarks.map((bookmark) => [bookmark.dataId, bookmark]));
-      manualBooks = mBooks;
-      bookMetadata = imported;
-      dataMetas = data.map((d) => {
-        const bookmark = bookmarkById.get(d.id);
-        return {
-          title: d.title,
-          characters: d.characters || 0,
-          language: d.language,
-          progress: bookmark && bookmarkProgress(bookmark, d.characters || 0),
-          bookmarkedAt: bookmark?.lastBookmarkModified
-        };
-      });
-      bookMetaLoaded = true;
-    } finally {
-      bookMetaLoading = false;
-    }
+    if (bookMetaLoaded) return;
+    bookMetaLoading ??= loadBookMeta().finally(() => (bookMetaLoading = null));
+    await bookMetaLoading;
+  }
+
+  async function loadBookMeta() {
+    const db = await database.db;
+    const [mBooks, imported, data, bookmarks] = await Promise.all([
+      database.getAllManualBooks(),
+      database.getAllBookMetadata(),
+      db.getAll('data'),
+      db.getAll('bookmark')
+    ]);
+    const bookmarkById = new Map(bookmarks.map((bookmark) => [bookmark.dataId, bookmark]));
+    manualBooks = mBooks;
+    bookMetadata = imported;
+    dataMetas = data.map((d) => {
+      const bookmark = bookmarkById.get(d.id);
+      return {
+        title: d.title,
+        characters: d.characters || 0,
+        language: d.language,
+        progress: bookmark && bookmarkProgress(bookmark, d.characters || 0),
+        bookmarkedAt: bookmark?.lastBookmarkModified
+      };
+    });
+    bookMetaLoaded = true;
   }
 
   $: if (
     ($lastStatisticsTab$ === StatisticsTab.BOOKS ||
       $lastStatisticsTab$ === StatisticsTab.AUTHORS ||
-      $lastStatisticsTab$ === StatisticsTab.YEAR) &&
+      $lastStatisticsTab$ === StatisticsTab.SUMMARY) &&
     !bookMetaLoaded
   ) {
     ensureBookMetaLoaded();
@@ -508,42 +488,6 @@
 
   // Imported metadata wins over the book row: it comes from the file's own
   // `dc:language`, while the row's value can be the importer's guess.
-  $: languageByTitle = new Map<string, string>([
-    ...dataMetas.map((meta) => [meta.title, meta.language || ''] as [string, string]),
-    ...bookMetadata.map((meta) => [meta.title, meta.language || ''] as [string, string])
-  ]);
-
-  function openShare() {
-    dialogManager.dialogs$.next([
-      {
-        component: StatisticsShareDialog,
-        props: { year: selectedYear, statistics: statisticsData, sessions, dataMetas, manualBooks }
-      }
-    ]);
-  }
-
-  let yearHighlights: import('$lib/functions/highlight-stats').HighlightStatsSummary | null = null;
-
-  $: if ($lastStatisticsTab$ === StatisticsTab.YEAR) {
-    loadYearHighlights(selectedYear);
-  }
-
-  async function loadYearHighlights(year: number) {
-    try {
-      const { aggregateHighlightStats } = await import('$lib/functions/highlight-stats');
-      yearHighlights = aggregateHighlightStats(await database.getAllHighlights(), {
-        startDate: `${year}-01-01`,
-        endDate: `${year}-12-31`,
-        startDayHoursForTracker: $startDayHoursForTracker$
-      });
-    } catch (error: any) {
-      // The rest of the year view doesn't depend on highlights, so a failure
-      // here degrades that one module instead of blanking the page.
-      yearHighlights = null;
-      logger.error(`failed to load highlights for ${year}: ${error.message}`);
-    }
-  }
-
   /**
    * The snapshot above is loaded once per panel entry, so a write made from
    * inside the panel (auto-tagging) has to invalidate it explicitly —
@@ -999,10 +943,7 @@
     <Fa icon={faSpinner} spin />
   </div>
 {:else}
-  <!-- The year view picks its own year; period chips there did nothing. -->
-  {#if $lastStatisticsTab$ !== StatisticsTab.YEAR}
-    <StatisticsPeriodChip />
-  {/if}
+  <StatisticsPeriodChip years={pastYears} />
   {#if $lastStatisticsTab$ === StatisticsTab.MAIN}
     <StatisticsMain
       statistics={statisticsData}
@@ -1054,24 +995,26 @@
     />
   {/if}
   {#if $lastStatisticsTab$ === StatisticsTab.SUMMARY}
+    <SummaryBlocks
+      statistics={statisticsData}
+      {sessions}
+      {manualBooks}
+      {bookMetadata}
+      {dataMetas}
+      startDate={$lastStatisticsStartDate$}
+      endDate={$lastStatisticsEndDate$}
+      startDayHours={$startDayHoursForTracker$}
+      titleFilter={statisticsTitleFilters}
+      {statisticsDateRangeLabel}
+    />
     <StatisticsSummary
       statistics={statisticsData}
       startDate={$lastStatisticsStartDate$}
       endDate={$lastStatisticsEndDate$}
       startDayHours={$startDayHoursForTracker$}
       titleFilter={statisticsTitleFilters}
-      {statisticsDateRangeLabel}
       on:delete={handleDeleteRequest}
       on:edit={handleEditRequest}
-    />
-  {/if}
-  {#if $lastStatisticsTab$ === StatisticsTab.YEAR}
-    <StatisticsYear
-      summary={yearSummary}
-      highlights={yearHighlights}
-      years={availableYears}
-      bind:year={selectedYear}
-      on:share={openShare}
     />
   {/if}
   {#if $lastStatisticsTab$ === StatisticsTab.HIGHLIGHTS}

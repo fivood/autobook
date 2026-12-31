@@ -52,6 +52,10 @@ export interface StreakInfo {
   endDateKey: string;
 }
 
+/** Minutes. Chosen so the groups read as habits ("a few minutes", "half an
+ * hour", "an evening"), not deciles; the last group is open-ended. */
+export const SESSION_LENGTH_EDGES = [5, 15, 30, 60, 120];
+
 export interface SessionStats {
   count: number;
   totalSeconds: number;
@@ -64,6 +68,8 @@ export interface SessionStats {
    * Values are seconds; the render side normalizes to a color scale.
    * Null when there are no sessions in the period. */
   dowHourMatrix: number[][];
+  /** Sittings per length; one more than `SESSION_LENGTH_EDGES`. */
+  lengthCounts: number[];
 }
 
 export interface PeriodSummary {
@@ -332,10 +338,12 @@ export function computePeriodSummary(input: PeriodInput): PeriodSummary {
     for (let dow = 0; dow < 7; dow += 1) {
       dowHourMatrix.push(new Array<number>(24).fill(0));
     }
+    const lengthCounts = new Array<number>(SESSION_LENGTH_EDGES.length + 1).fill(0);
     let sessionTotal = 0;
     for (const s of inRangeSessions) {
       sessionTotal += s.durationSec;
       binHourAndDow(s, hourHistogram, dowHourMatrix);
+      lengthCounts[SESSION_LENGTH_EDGES.filter((edge) => s.durationSec / 60 >= edge).length] += 1;
     }
     sessionStats = {
       count: inRangeSessions.length,
@@ -344,7 +352,8 @@ export function computePeriodSummary(input: PeriodInput): PeriodSummary {
       p95Seconds: percentile(durations, 0.95),
       longestSeconds: durations[durations.length - 1] || 0,
       hourHistogram,
-      dowHourMatrix
+      dowHourMatrix,
+      lengthCounts
     };
   }
 
