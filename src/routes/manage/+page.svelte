@@ -26,6 +26,7 @@
     shownTitleNow,
     ensurePrints
   } from '$lib/data/book-identity';
+  import { bookmarkProgress } from '$lib/functions/bookmark-progress';
   import { openRenameDialog } from '$lib/functions/rename-book-dialog';
   import {
     ARCHIVED_FILTER,
@@ -398,23 +399,8 @@
     bookCharCount: number
   ) {
     if (!b) return { progress: 0, lastBookmarkModified: 0 };
-    // Normalize to 0–1. Three cases observed in IDB across versions:
-    //   1. New (≥1.5): bookmark.progress is a 0–1 number
-    //   2. Legacy: bookmark.progress is a "45%" string
-    //   3. Very old: no progress field at all — only exploredCharCount.
-    //      Without the fallback below, finished books from old versions
-    //      keep showing 0% on hover / 0%-wide progress bar.
-    let raw: number | undefined;
-    if (b.progress != null) {
-      raw = typeof b.progress === 'string' ? +b.progress.slice(0, -1) / 100 : b.progress;
-    } else if (b.exploredCharCount && bookCharCount > 0) {
-      raw = b.exploredCharCount / bookCharCount;
-    }
-    if (raw == null || Number.isNaN(raw)) {
-      return { progress: 0, lastBookmarkModified: b.lastBookmarkModified || 0 };
-    }
     return {
-      progress: Math.max(0, Math.min(1, raw)),
+      progress: bookmarkProgress(b, bookCharCount) ?? 0,
       lastBookmarkModified: b.lastBookmarkModified || 0
     };
   }

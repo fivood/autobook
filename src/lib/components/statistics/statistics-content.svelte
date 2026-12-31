@@ -1,5 +1,6 @@
 <script lang="ts">
   import { bookLabelNow } from '$lib/data/book-identity';
+  import { bookmarkProgress } from '$lib/functions/bookmark-progress';
   import { onKeyUpStatisticsTab } from '../../../routes/b/on-keydown-reader';
   import { faSpinner } from '@fortawesome/free-solid-svg-icons';
   import ConfirmDialog from '$lib/components/confirm-dialog.svelte';
@@ -13,6 +14,7 @@
   import StatisticsManualEntryDialog from '$lib/components/statistics/statistics-manual-entry-dialog.svelte';
   import StatisticsHighlights from '$lib/components/statistics/statistics-highlights/statistics-highlights.svelte';
   import StatisticsYear from '$lib/components/statistics/statistics-year/statistics-year.svelte';
+  import StatisticsShareDialog from '$lib/components/statistics/statistics-year/share-dialog.svelte';
   import { computeYearSummary } from '$lib/components/statistics/statistics-year/year-summary';
   import type {
     StatisticsDeleteRequest,
@@ -459,10 +461,7 @@
   // (Phase C, 1.20.4). Same lazy pattern as sessions — cheap in-memory
   // snapshot, refreshed on next panel entry.
   let manualBooks: import('$lib/data/database/books-db/versions/books-db').BooksDbManualBook[] = [];
-  let dataMetas: Pick<
-    import('$lib/data/database/books-db/versions/books-db').BooksDbBookData,
-    'title' | 'characters' | 'language'
-  >[] = [];
+  let dataMetas: import('$lib/components/statistics/books-summary').BookMeta[] = [];
   let bookMetadata: import('$lib/data/database/books-db/versions/books-db').BooksDbBookMetadata[] =
     [];
   let bookMetaLoaded = false;
@@ -473,18 +472,25 @@
     bookMetaLoading = true;
     try {
       const db = await database.db;
-      const [mBooks, imported, data] = await Promise.all([
+      const [mBooks, imported, data, bookmarks] = await Promise.all([
         database.getAllManualBooks(),
         database.getAllBookMetadata(),
-        db.getAll('data')
+        db.getAll('data'),
+        db.getAll('bookmark')
       ]);
+      const bookmarkById = new Map(bookmarks.map((bookmark) => [bookmark.dataId, bookmark]));
       manualBooks = mBooks;
       bookMetadata = imported;
-      dataMetas = data.map((d) => ({
-        title: d.title,
-        characters: d.characters || 0,
-        language: d.language
-      }));
+      dataMetas = data.map((d) => {
+        const bookmark = bookmarkById.get(d.id);
+        return {
+          title: d.title,
+          characters: d.characters || 0,
+          language: d.language,
+          progress: bookmark && bookmarkProgress(bookmark, d.characters || 0),
+          bookmarkedAt: bookmark?.lastBookmarkModified
+        };
+      });
       bookMetaLoaded = true;
     } finally {
       bookMetaLoading = false;
@@ -506,6 +512,15 @@
     ...dataMetas.map((meta) => [meta.title, meta.language || ''] as [string, string]),
     ...bookMetadata.map((meta) => [meta.title, meta.language || ''] as [string, string])
   ]);
+
+  function openShare() {
+    dialogManager.dialogs$.next([
+      {
+        component: StatisticsShareDialog,
+        props: { year: selectedYear, statistics: statisticsData, sessions, dataMetas, manualBooks }
+      }
+    ]);
+  }
 
   let yearHighlights: import('$lib/functions/highlight-stats').HighlightStatsSummary | null = null;
 
@@ -1056,6 +1071,7 @@
       highlights={yearHighlights}
       years={availableYears}
       bind:year={selectedYear}
+      on:share={openShare}
     />
   {/if}
   {#if $lastStatisticsTab$ === StatisticsTab.HIGHLIGHTS}

@@ -38,7 +38,8 @@ export interface BookRow {
   completed: number;
   /** manualBook.totalCharacters wins over data.characters. */
   totalCharacters?: number;
-  progress: number;
+  /** How far the reader is now, 0–1; undefined when there is nothing to go by. */
+  progress?: number;
   author?: string;
   translator?: string;
   publisher?: string;
@@ -59,14 +60,21 @@ export interface AuthorRow {
   completed: number;
 }
 
+export interface BookMeta extends Pick<BooksDbBookData, 'title' | 'characters' | 'language'> {
+  /** Where the bookmark is, 0–1; undefined when the book has none. */
+  progress?: number;
+  /** When it was last moved. */
+  bookmarkedAt?: number;
+}
+
 export interface BooksAuthorsInput {
   period: PeriodBounds;
   statistics: BooksDbStatistic[];
   manualBooks: BooksDbManualBook[];
   /** Parsed from imported files; used only where manualBook has no value. */
   bookMetadata?: BooksDbBookMetadata[];
-  /** Only the (title, characters) subset — full BookData is heavy. */
-  dataMetas: Pick<BooksDbBookData, 'title' | 'characters'>[];
+  /** Only the subset needed here — full BookData is heavy. */
+  dataMetas: BookMeta[];
   titleFilter?: Map<string, boolean>;
 }
 
@@ -111,7 +119,9 @@ export function computeBooksList(input: BooksAuthorsInput): BookRow[] {
   const importedByTitle = new Map<string, BooksDbBookMetadata>();
   for (const m of bookMetadata ?? []) importedByTitle.set(m.title, m);
   const dataCharsByTitle = new Map<string, number>();
+  const positionByTitle = new Map<string, number>();
   for (const d of dataMetas) {
+    if (d.progress !== undefined) positionByTitle.set(d.title, d.progress);
     if (d.characters) dataCharsByTitle.set(d.title, d.characters);
   }
 
@@ -120,10 +130,13 @@ export function computeBooksList(input: BooksAuthorsInput): BookRow[] {
     const manual = manualByTitle.get(title);
     const imported = importedByTitle.get(title);
     const totalCharacters = manual?.totalCharacters ?? dataCharsByTitle.get(title);
-    const progress =
-      totalCharacters && totalCharacters > 0
-        ? Math.min(1, bucket.chars / totalCharacters)
-        : 0;
+    // The bookmark, as on the library card. Characters read in the period are
+    // only an estimate of the position: rereading inflates it and jumping
+    // ahead hides it. They are all there is for a paper book.
+    const progress = bucket.completed
+      ? 1
+      : (positionByTitle.get(title) ??
+        (totalCharacters ? Math.min(1, bucket.chars / totalCharacters) : undefined));
     rows.push({
       title,
       seconds: bucket.seconds,

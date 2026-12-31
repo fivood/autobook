@@ -2,7 +2,6 @@
   import BookTitle from '$lib/components/book-title.svelte';
   import { formatChars, formatDuration } from '$lib/components/statistics/statistics-format';
   import type {
-    BooksDbBookData,
     BooksDbBookMetadata,
     BooksDbManualBook,
     BooksDbStatistic
@@ -10,7 +9,8 @@
   import {
     computeAuthorsList,
     computeBooksList,
-    UNKNOWN_AUTHOR_KEY
+    UNKNOWN_AUTHOR_KEY,
+    type BookMeta
   } from '$lib/components/statistics/books-summary';
   import { resolvePeriod } from '$lib/components/statistics/statistics-period';
   import { t } from '$lib/i18n';
@@ -18,7 +18,7 @@
   export let statistics: BooksDbStatistic[] = [];
   export let manualBooks: BooksDbManualBook[] = [];
   export let bookMetadata: BooksDbBookMetadata[] = [];
-  export let dataMetas: Pick<BooksDbBookData, 'title' | 'characters'>[] = [];
+  export let dataMetas: BookMeta[] = [];
   export let startDate: string;
   export let endDate: string;
   export let startDayHours: number;

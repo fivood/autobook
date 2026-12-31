@@ -3,13 +3,13 @@
   import { openRenameDialog } from '$lib/functions/rename-book-dialog';
   import { shownTitle$ } from '$lib/data/book-identity';
   import type {
-    BooksDbBookData,
     BooksDbBookMetadata,
     BooksDbManualBook,
     BooksDbStatistic
   } from '$lib/data/database/books-db/versions/books-db';
   import {
     computeBooksList,
+    type BookMeta,
     type BookRow
   } from '$lib/components/statistics/books-summary';
   import { resolvePeriod } from '$lib/components/statistics/statistics-period';
@@ -24,7 +24,7 @@
   export let statistics: BooksDbStatistic[] = [];
   export let manualBooks: BooksDbManualBook[] = [];
   export let bookMetadata: BooksDbBookMetadata[] = [];
-  export let dataMetas: Pick<BooksDbBookData, 'title' | 'characters'>[] = [];
+  export let dataMetas: BookMeta[] = [];
   export let startDate: string;
   export let endDate: string;
   export let startDayHours: number;
@@ -224,7 +224,7 @@
             <td class="py-1.5 pr-3 tabular-nums text-right">{formatChars(row.chars)}</td>
             <td class="py-1.5 pr-3 tabular-nums text-right">{row.days}</td>
             <td class="py-1.5 pr-3">
-              {#if row.totalCharacters}
+              {#if row.progress !== undefined}
                 <div class="flex items-center gap-2">
                   <div class="flex-1 h-1.5 bg-current/20 rounded overflow-hidden">
                     <div

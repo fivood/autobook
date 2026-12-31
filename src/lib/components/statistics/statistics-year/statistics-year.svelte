@@ -15,11 +15,16 @@
   import type { HighlightStatsSummary } from '$lib/functions/highlight-stats';
   import { yearModulesHidden$ } from '$lib/data/store';
   import { t } from '$lib/i18n';
+  import { faImage } from '@fortawesome/free-regular-svg-icons';
+  import { createEventDispatcher } from 'svelte';
+  import Fa from 'svelte-fa';
 
   export let summary: YearSummary | null;
   export let highlights: HighlightStatsSummary | null = null;
   export let years: number[];
   export let year: number;
+
+  const dispatch = createEventDispatcher<{ share: void }>();
 
   const modules = ['overview', 'playback', 'structure', 'habits', 'notes', 'books'] as const;
 
@@ -63,6 +68,12 @@
       on:click={() => (year = y)}>{y}</button
     >
   {/each}
+  {#if summary?.totalSeconds}
+    <button type="button" class="settings-btn" on:click={() => dispatch('share')}>
+      <Fa icon={faImage} />
+      {$t('stats.year.share.action')}
+    </button>
+  {/if}
   <div class="grow"></div>
   {#each modules as id (id)}
     <button
