@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { shownTitle$ } from '$lib/data/book-identity';
   import { buttonClasses } from '$lib/css-classes';
   import { createEventDispatcher, tick } from 'svelte';
   import { t } from '$lib/i18n';
@@ -22,7 +23,8 @@
       return (
         c.text.toLowerCase().includes(q) ||
         c.memo.toLowerCase().includes(q) ||
-        c.bookTitle.toLowerCase().includes(q)
+        c.bookTitle.toLowerCase().includes(q) ||
+        $shownTitle$(c.bookTitle).toLowerCase().includes(q)
       );
     })
     .slice(0, 30);
@@ -69,7 +71,7 @@
           on:click={() => dispatch('pick', c.id)}
         >
           <p class="line-clamp-2 break-all">{preview(c)}</p>
-          <p class="mt-0.5 text-xs text-muted">{c.bookTitle || $t('notebook.standalone')}</p>
+          <p class="mt-0.5 text-xs text-muted">{$shownTitle$(c.bookTitle) || $t('notebook.standalone')}</p>
         </button>
       {/each}
     </div>

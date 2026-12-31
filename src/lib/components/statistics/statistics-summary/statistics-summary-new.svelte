@@ -1,4 +1,5 @@
 <script lang="ts">
+  import BookTitle from '$lib/components/book-title.svelte';
   /**
    * New SUMMARY tab (1.20.5). Replaces the 681-line paginated table.
    * Per-day rows with expand-to-see-per-title breakdown; per-title
@@ -247,7 +248,7 @@
                 style="grid-template-columns: 1fr 5rem 5rem 5rem minmax(4rem, auto);"
               >
                 <div class="min-w-0">
-                  <div class="truncate" title={tc.title}>{tc.title}</div>
+                  <BookTitle title={tc.title} />
                   {#if playbackSplit(tc)}
                     <div class="truncate text-caption text-muted">{playbackSplit(tc)}</div>
                   {/if}

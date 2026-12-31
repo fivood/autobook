@@ -1,4 +1,5 @@
 <script lang="ts">
+  import BookTitle from '$lib/components/book-title.svelte';
   import { primaryButtonClasses } from '$lib/css-classes';
   /**
    * Auto-tagging panel above the books table.
@@ -226,7 +227,7 @@
               on:change={() => toggle(s.title)}
             />
             <div class="min-w-0 flex-1">
-              <div class="truncate" title={s.title}>{s.title}</div>
+              <BookTitle title={s.title} />
               <div class="flex flex-wrap items-center gap-1 mt-0.5">
                 {#each s.newTags as tag (tag)}
                   <span class="text-caption px-1.5 py-0.5 rounded bg-current/10">{tag}</span>

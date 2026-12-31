@@ -1639,6 +1639,10 @@ export default {
 
   // Library page: import / delete / export results and empty states
   'manager.importFailed': 'Import failed',
+  'rename.action': 'Rename book',
+  'rename.hint': 'Original title: {title}\nClear the field to go back to it. Progress, statistics and highlights are not affected.',
+  'manager.duplicates.title': 'Already in your library',
+  'manager.duplicates.body': '{n} file(s) have the same content as a book in your library (it may be archived) and were not imported again:\n\n{titles}',
   'manager.importUnsupported': 'Files must be EPUB / HTMLZ / TXT / MD / Markdown / MOBI / AZW / AZW3 / PDF / CBZ / CBR / CB7 / CBT, or a ZIP containing them',
   'manager.importError': 'Something went wrong while importing',
   'manager.importFailedItem': 'Couldn’t import “{name}”: ',

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { shownTitle$ } from '$lib/data/book-identity';
   import { primaryButtonClasses } from '$lib/css-classes';
   import { createEventDispatcher } from 'svelte';
   import Fa from 'svelte-fa';
@@ -60,7 +61,7 @@
     {#if !current}
       <p class="py-8 text-center text-muted">{$t('notebook.reviewEmpty')}</p>
     {:else}
-      <p class="mb-2 text-xs text-muted">{current.bookTitle || $t('notebook.standalone')}</p>
+      <p class="mb-2 text-xs text-muted">{$shownTitle$(current.bookTitle) || $t('notebook.standalone')}</p>
       <div class="mb-4 max-h-[50vh] overflow-y-auto rounded border border-current/10 p-4">
         {#if current.kind === 'note'}
           <p class="whitespace-pre-wrap break-words text-base leading-relaxed">{current.memo}</p>

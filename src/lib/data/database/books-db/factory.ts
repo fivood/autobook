@@ -10,7 +10,7 @@ import { openDB } from 'idb';
 import upgradeBooksDbFromV2 from './versions/v2/upgrade';
 
 export function createBooksDb(name = 'books') {
-  return openDB<BooksDb>(name, 14, {
+  return openDB<BooksDb>(name, 15, {
     async upgrade(oldDb, oldVersion, newVersion, transaction) {
       switch (oldVersion) {
         case 0: {
@@ -107,6 +107,9 @@ export function createBooksDb(name = 'books') {
             keyPath: 'title'
           });
           freshArchivedStore.createIndex('archivedAt', 'archivedAt');
+
+          // v15: what a book is, and what the reader calls it.
+          oldDb.createObjectStore('bookIdentity', { keyPath: 'title' });
 
           break;
         }
@@ -261,6 +264,12 @@ export function createBooksDb(name = 'books') {
               keyPath: 'title'
             });
             archivedStore.createIndex('archivedAt', 'archivedAt');
+          }
+          // Fall through to v14 → v15 upgrade.
+        }
+        case 14: {
+          if (!oldDb.objectStoreNames.contains('bookIdentity')) {
+            oldDb.createObjectStore('bookIdentity', { keyPath: 'title' });
           }
           break;
         }

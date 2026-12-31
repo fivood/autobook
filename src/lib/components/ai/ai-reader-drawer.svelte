@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { shownTitle$ } from '$lib/data/book-identity';
   import { primaryButtonClasses } from '$lib/css-classes';
   import { createEventDispatcher, onDestroy, onMount, tick } from 'svelte';
   import Fa from 'svelte-fa';
@@ -151,7 +152,7 @@
    *  refusal it is told to quote reads naturally to this reader. */
   function buildSystemPrompt(): string {
     const pct = bookCharCount > 0 ? Math.round((exploredCharCount / bookCharCount) * 100) : 0;
-    return tImmediate(spoilerSafe ? 'ai.prompt.safe' : 'ai.prompt.open', { title: bookTitle, pct });
+    return tImmediate(spoilerSafe ? 'ai.prompt.safe' : 'ai.prompt.open', { title: $shownTitle$(bookTitle), pct });
   }
 
   function buildContextBlock(query: string): string {

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { shownTitle$ } from '$lib/data/book-identity';
   import { browser } from '$app/environment';
   import { page } from '$app/stores';
   import { goto } from '$app/navigation';
@@ -39,13 +40,13 @@
   <button type="button" class="mini" on:click={openBook} title={$t('ocrMini.jumpToBook')}>
     <Fa icon={faFileLines} />
     {#if job?.status === 'running'}
-      <span class="label">OCR · {job.bookTitle}</span>
+      <span class="label">OCR · {$shownTitle$(job.bookTitle)}</span>
       <span class="pct">{job.progress.page} / {job.progress.total || '?'}</span>
     {:else}
       <!-- A job only stays behind when it errored or every page failed; a run
            that produced text turns into `done`. -->
       <span class="label">
-        {done ? $t('ocrMini.finished', { title: done.bookTitle }) : $t('ocrMini.failed', { title: job?.bookTitle ?? '' })}
+        {done ? $t('ocrMini.finished', { title: $shownTitle$(done.bookTitle) }) : $t('ocrMini.failed', { title: $shownTitle$(job?.bookTitle ?? '') })}
       </span>
       {#if done}<span class="pct done">{$t('ocrMini.open')}</span>{/if}
       <button type="button" class="x" on:click|stopPropagation={dismiss} title={$t('ocrMini.clear')}>×</button>

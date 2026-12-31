@@ -610,9 +610,14 @@ export abstract class BaseStorageHandler {
                 throw new Error(`Invalid bookdata - empty element html`);
               }
 
-              const { characters, lastBookModified, lastBookOpen } =
+              const { characters, lastBookModified, lastBookOpen, originalFormat } =
                 BaseStorageHandler.getBookMetadata(filename);
 
+              // The file name is the only place it is kept, and saving the book
+              // again (every open does) names the file after this object.
+              if (originalFormat) {
+                bookObject.originalFormat = originalFormat;
+              }
               bookObject.title = staticData.title;
               bookObject.elementHtml = staticData.elementHtml;
               bookObject.styleSheet = staticData.styleSheet || '';

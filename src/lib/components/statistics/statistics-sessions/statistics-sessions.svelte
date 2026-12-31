@@ -1,4 +1,5 @@
 <script lang="ts">
+  import BookTitle from '$lib/components/book-title.svelte';
   import { formatDuration } from '$lib/components/statistics/statistics-format';
   /**
    * Sessions tab (Phase C, 1.20.0): session-list explorer scoped by the
@@ -174,7 +175,7 @@
               <td class="py-1 pr-3 text-muted">{weekdayLabel(s.startTs)}</td>
               <td class="py-1 pr-3">{formatDuration(s.durationSec)}</td>
               <td class="py-1 pr-3 text-right">{s.charsRead || ''}</td>
-              <td class="py-1 pl-3 truncate max-w-[24rem]" title={s.title}>{s.title}</td>
+              <td class="py-1 pl-3 max-w-[24rem]"><BookTitle title={s.title} /></td>
             </tr>
           {/each}
         </tbody>

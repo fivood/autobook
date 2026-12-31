@@ -1,4 +1,7 @@
 <script lang="ts">
+  import BookTitle from '$lib/components/book-title.svelte';
+  import { openRenameDialog } from '$lib/functions/rename-book-dialog';
+  import { shownTitle$ } from '$lib/data/book-identity';
   import type {
     BooksDbBookData,
     BooksDbBookMetadata,
@@ -14,7 +17,7 @@
   import { formatChars, formatDuration } from '$lib/components/statistics/statistics-format';
   import type { StatisticsDeleteRequest } from '$lib/components/statistics/statistics-summary/statistics-summary';
   import { t, tImmediate } from '$lib/i18n';
-  import { faTrash } from '@fortawesome/free-solid-svg-icons';
+  import { faPen, faTrash } from '@fortawesome/free-solid-svg-icons';
   import { createEventDispatcher, onDestroy } from 'svelte';
   import Fa from 'svelte-fa';
 
@@ -68,7 +71,7 @@
   });
 
   function valueFor(r: BookRow, k: SortKey): number | string {
-    if (k === 'title') return r.title;
+    if (k === 'title') return $shownTitle$(r.title);
     if (k === 'lastDateKey') return r.lastDateKey ?? '';
     return (r as any)[k] ?? 0;
   }
@@ -168,7 +171,7 @@
           >
             {$t('stats.books.colRecent')}{arrow('lastDateKey')}
           </th>
-          <th class="w-10"></th>
+          <th class="w-16"></th>
         </tr>
       </thead>
       <tbody>
@@ -191,10 +194,10 @@
               {/if}
             </td>
             <td class="py-1.5 pr-3 min-w-0">
-              <div class="truncate max-w-[22rem]" title={row.title}>
-                {row.title}
+              <div class="flex items-center gap-1 max-w-[22rem]">
+                <BookTitle title={row.title} />
                 {#if row.completed > 0}
-                  <span class="ml-1 text-caption px-1.5 py-0.5 rounded bg-current/10">{$t('stats.books.doneTag')}</span>
+                  <span class="shrink-0 text-caption px-1.5 py-0.5 rounded bg-current/10">{$t('stats.books.doneTag')}</span>
                 {/if}
               </div>
               {#if row.tags && row.tags.length}
@@ -240,7 +243,16 @@
             </td>
             <!-- px-2: btn-icon-sm pads its hit area 4px outward; flush against the
                  edge that alone overflowed the table into a scrollbar. -->
-            <td class="py-1.5 px-2 text-right">
+            <td class="py-1.5 px-2 text-right whitespace-nowrap">
+              <button
+                type="button"
+                class="btn-icon btn-icon-sm opacity-50 hover:opacity-100 text-xs"
+                title={$t('rename.action')}
+                aria-label={$t('rename.action')}
+                on:click={() => openRenameDialog(row.title)}
+              >
+                <Fa icon={faPen} />
+              </button>
               <button
                 type="button"
                 class="btn-icon btn-icon-sm opacity-50 hover:opacity-100 hover-danger text-xs"

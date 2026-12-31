@@ -92,10 +92,19 @@ function countOccurrences(hay: string, needle: string): number {
   return count;
 }
 
-function relevanceScore(h: BooksDbHighlight, q: ParsedQuery): number {
+/** Own title → name the book is shown under. */
+export type NameOf = (title: string) => string;
+
+/** Both names: people search for the one they see, old links carry the other. */
+function bookNames(h: BooksDbHighlight, nameOf: NameOf): string {
+  const name = nameOf(h.bookTitle);
+  return (name === h.bookTitle ? name : `${name} ${h.bookTitle}`).toLowerCase();
+}
+
+function relevanceScore(h: BooksDbHighlight, q: ParsedQuery, nameOf: NameOf): number {
   const memoLow = h.memo.toLowerCase();
   const textLow = h.text.toLowerCase();
-  const bookLow = h.bookTitle.toLowerCase();
+  const bookLow = bookNames(h, nameOf);
   const tagLow = (h.tags || []).join(' ').toLowerCase();
   let score = 0;
   for (const t of q.freeTerms) {
@@ -111,8 +120,10 @@ function matchesFilters(
   h: BooksDbHighlight,
   q: ParsedQuery,
   tagSet: Set<string>,
-  tagMode: TagMode
+  tagMode: TagMode,
+  nameOf: NameOf
 ): boolean {
+  const bookLow = bookNames(h, nameOf);
   if (tagSet.size) {
     const hTags = h.tags || [];
     if (tagMode === 'and') {
@@ -134,21 +145,26 @@ function matchesFilters(
     if (!q.kinds.has(kind)) return false;
   }
   for (const t of q.memoTerms) if (!h.memo.toLowerCase().includes(t)) return false;
-  for (const t of q.bookTerms) if (!h.bookTitle.toLowerCase().includes(t)) return false;
+  for (const t of q.bookTerms) if (!bookLow.includes(t)) return false;
   for (const t of q.tagTerms) {
     if (!(h.tags || []).some((tag) => tag.toLowerCase().includes(t))) return false;
   }
   for (const t of q.freeTerms) {
-    const hay = `${h.text} ${h.memo} ${h.bookTitle} ${(h.tags || []).join(' ')}`.toLowerCase();
+    const hay = `${h.text} ${h.memo} ${bookLow} ${(h.tags || []).join(' ')}`.toLowerCase();
     if (!hay.includes(t)) return false;
   }
   return true;
 }
 
-function sortItems(items: BooksDbHighlight[], q: ParsedQuery, sortKey: NotebookSortKey): BooksDbHighlight[] {
+function sortItems(
+  items: BooksDbHighlight[],
+  q: ParsedQuery,
+  sortKey: NotebookSortKey,
+  nameOf: NameOf
+): BooksDbHighlight[] {
   if (sortKey === 'relevance') {
     return items
-      .map((h) => ({ h, s: relevanceScore(h, q) }))
+      .map((h) => ({ h, s: relevanceScore(h, q, nameOf) }))
       .sort((a, b) => b.s - a.s || b.h.lastModified - a.h.lastModified)
       .map((x) => x.h);
   }
@@ -160,7 +176,8 @@ function sortItems(items: BooksDbHighlight[], q: ParsedQuery, sortKey: NotebookS
 function groupAndSort(
   list: BooksDbHighlight[],
   q: ParsedQuery,
-  sortKey: NotebookSortKey
+  sortKey: NotebookSortKey,
+  nameOf: NameOf
 ): NotebookGroup[] {
   const map = new Map<string, BooksDbHighlight[]>();
   for (const h of list) {
@@ -176,12 +193,12 @@ function groupAndSort(
         ? title === STANDALONE_GROUP_TITLE
           ? items.sort((a, b) => b.lastModified - a.lastModified)
           : items.sort((a, b) => a.startOffset - b.startOffset)
-        : sortItems(items, q, sortKey)
+        : sortItems(items, q, sortKey, nameOf)
   }));
   out.sort((a, b) => {
     if (a.title === STANDALONE_GROUP_TITLE) return -1;
     if (b.title === STANDALONE_GROUP_TITLE) return 1;
-    return a.title.localeCompare(b.title);
+    return nameOf(a.title).localeCompare(nameOf(b.title));
   });
   return out;
 }
@@ -191,10 +208,11 @@ export function filterAndGroup(
   q: ParsedQuery,
   tagSet: Set<string>,
   tagMode: TagMode,
-  sortKey: NotebookSortKey
+  sortKey: NotebookSortKey,
+  nameOf: NameOf = (title) => title
 ): NotebookFilterResult {
-  const filtered = viewFiltered.filter((h) => matchesFilters(h, q, tagSet, tagMode));
-  const groups = groupAndSort(filtered, q, sortKey);
+  const filtered = viewFiltered.filter((h) => matchesFilters(h, q, tagSet, tagMode, nameOf));
+  const groups = groupAndSort(filtered, q, sortKey, nameOf);
   return { filtered, groups };
 }
 

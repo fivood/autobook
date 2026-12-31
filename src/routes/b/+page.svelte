@@ -30,6 +30,7 @@
 </script>
 
 <script lang="ts">
+  import { recordPrints, shownTitle$ } from '$lib/data/book-identity';
   import { readerPosOfTextOffset } from '$lib/functions/rebase-sections';
   import { manualBookmarkView, withManualBookmark } from '$lib/functions/manual-bookmark';
   import {
@@ -1811,6 +1812,8 @@ ${$t('reader.ttsFailed.hint')}`
     }
 
     const dataToReturn = { id, ...bookData };
+    // The one time a folder-library book's text is in hand.
+    recordPrints(dataToReturn).catch(() => {});
 
     await storageHandler.updateLastRead(dataToReturn).catch((error: any) => {
       const message = tImmediate('errors.updateLastRead', { detail: error.message });
@@ -2449,7 +2452,7 @@ ${$t('reader.ttsFailed.hint')}`
 </script>
 
 <svelte:head>
-  <title>{formatPageTitle($rawBookData$?.title ?? '')}</title>
+  <title>{formatPageTitle($shownTitle$($rawBookData$?.title ?? ''))}</title>
 </svelte:head>
 
 {$collectReaderImageGallerySpoilerToggles$ ?? ''}
@@ -2485,7 +2488,7 @@ ${$t('reader.ttsFailed.hint')}`
   {#if $rawBookData$ && isComicBook($rawBookData$) && !comicHasTranslation}
     <ComicTranslateBanner
       bookId={$rawBookData$.id}
-      bookTitle={$rawBookData$.title}
+      bookTitle={$shownTitle$($rawBookData$.title)}
       on:translate={() => leaveReader(`${mergeEntries.TRANSLATE.routeId}?bookId=${$rawBookData$?.id || ''}`, false)}
     />
   {/if}
@@ -2527,7 +2530,7 @@ ${$t('reader.ttsFailed.hint')}`
           (!isPaginated && customReadingPointLeft > -1 && customReadingPointTop > -1))
       )}
       showFullscreenButton={fullscreenManager.fullscreenEnabled}
-      bookTitle={$rawBookData$?.title ?? ''}
+      bookTitle={$shownTitle$($rawBookData$?.title ?? '')}
       {hasBookmarkData}
       bind:isBookmarkScreen
       on:editTextClick={() => bookTextEditor?.open()}

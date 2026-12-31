@@ -1,4 +1,5 @@
 <script lang="ts">
+  import BookTitle from '$lib/components/book-title.svelte';
   import { formatChars, formatDuration } from '$lib/components/statistics/statistics-format';
   import type {
     BooksDbBookData,
@@ -98,9 +99,8 @@
           {#each row.books as title (title)}
             <span
               class="text-caption px-2 py-0.5 rounded-full border border-current/25 truncate max-w-[16rem]"
-              title={title}
             >
-              {title}
+              <BookTitle {title} />
             </span>
           {/each}
         </div>

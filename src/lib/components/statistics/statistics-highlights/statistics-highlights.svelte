@@ -1,4 +1,5 @@
 <script lang="ts">
+  import BookTitle from '$lib/components/book-title.svelte';
   import { faSpinner } from '@fortawesome/free-solid-svg-icons';
   import type { BooksDbHighlight } from '$lib/data/database/books-db/versions/books-db';
   import {
@@ -122,7 +123,7 @@
           {#each topBooks as book, i (book.title)}
             <div class="grid grid-cols-[2rem_1fr_auto] gap-3 items-center text-sm py-1 border-b border-current/20">
               <div class="text-muted tabular-nums">#{i + 1}</div>
-              <div class="truncate" title={book.title}>{book.title}</div>
+              <BookTitle title={book.title} />
               <div class="text-muted tabular-nums text-right">
                 {$t('stats.hl.bookCount', { n: book.highlights })}{book.notes
                   ? $t('stats.hl.bookNotes', { n: book.notes })

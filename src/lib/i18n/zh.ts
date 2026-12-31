@@ -1676,6 +1676,10 @@ export default {
 
   // Library page: import / delete / export results and empty states
   'manager.importFailed': '书籍导入失败',
+  'rename.action': '修改书名',
+  'rename.hint': '原书名：{title}\n清空后确认就恢复原书名。阅读进度、统计和高亮不受影响。',
+  'manager.duplicates.title': '书库里已经有了',
+  'manager.duplicates.body': '{n} 个文件和书库里的书内容相同（可能在归档里），没有重复导入：\n\n{titles}',
   'manager.importUnsupported': '文件必须是 EPUB / HTMLZ / TXT / MD / Markdown / MOBI / AZW / AZW3 / PDF / CBZ / CBR / CB7 / CBT，或包含这些格式的 ZIP',
   'manager.importError': '书籍导入期间发生错误',
   'manager.importFailedItem': '「{name}」导入失败：',

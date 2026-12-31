@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { shownTitle$ } from '$lib/data/book-identity';
   import { createEventDispatcher } from 'svelte';
   import BookTextEditorDialog from '$lib/components/book-reader/book-text-editor-dialog.svelte';
   import MessageDialog from '$lib/components/message-dialog.svelte';
@@ -132,7 +133,7 @@
 
 {#if opened && book}
   <BookTextEditorDialog
-    bookTitle={book.title}
+    bookTitle={$shownTitle$(book.title)}
     source={editorSource}
     originalSource={editorOriginal}
     format={editorFormat}

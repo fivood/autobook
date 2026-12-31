@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { shownTitle$ } from '$lib/data/book-identity';
   import { createEventDispatcher, onMount } from 'svelte';
   import Fa from 'svelte-fa';
   import {
@@ -216,7 +217,7 @@
         <div class="title">{$t('ocrBanner.detected')}</div>
         <div class="meta">
           {otherBookRunning
-            ? $t('ocrBanner.busyOther', { title: $ocrJob$?.bookTitle ?? '' })
+            ? $t('ocrBanner.busyOther', { title: $shownTitle$($ocrJob$?.bookTitle ?? '') })
             : resumable
               ? $t('ocrBanner.resumeHint', { n: resumable })
               : $t('ocrBanner.intro')}
@@ -294,7 +295,7 @@
       <div class="title">{$t('ocrBanner.correctOffer')}</div>
       <div class="meta">
         {correctOtherBookRunning
-          ? $t('ocrBanner.correctBusyOther', { title: $ocrCorrectJob$?.bookTitle ?? '' })
+          ? $t('ocrBanner.correctBusyOther', { title: $shownTitle$($ocrCorrectJob$?.bookTitle ?? '') })
           : $t('ocrBanner.correctIntro', { endpoint: endpoint?.label ?? '' })}
       </div>
     </div>

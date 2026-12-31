@@ -1641,6 +1641,10 @@ export default {
 
   // Library page: import / delete / export results and empty states
   'manager.importFailed': '本のインポートに失敗しました',
+  'rename.action': '書名を変更',
+  'rename.hint': '元の書名：{title}\n空欄にして確定すると元に戻ります。進捗、統計、ハイライトには影響しません。',
+  'manager.duplicates.title': 'すでにライブラリにあります',
+  'manager.duplicates.body': '{n} 件のファイルはライブラリの本と内容が同じため（アーカイブ済みの場合もあります）、取り込みませんでした：\n\n{titles}',
   'manager.importUnsupported': 'ファイルは EPUB / HTMLZ / TXT / MD / Markdown / MOBI / AZW / AZW3 / PDF / CBZ / CBR / CB7 / CBT、またはそれらを含む ZIP である必要があります',
   'manager.importError': 'インポート中にエラーが発生しました',
   'manager.importFailedItem': '「{name}」をインポートできませんでした：',

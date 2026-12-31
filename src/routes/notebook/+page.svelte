@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { shownTitle$ } from '$lib/data/book-identity';
   import { browser } from '$app/environment';
   import { goto } from '$app/navigation';
   import { page } from '$app/stores';
@@ -106,7 +107,14 @@
     colors: [...new Set([...parsedQuery.colors, ...selectedColors])]
   };
   $: matchTerms = collectMatchTerms(parsedQuery);
-  $: filterResult = filterAndGroup(viewFiltered, effectiveQuery, selectedTags, tagMode, sortKey);
+  $: filterResult = filterAndGroup(
+    viewFiltered,
+    effectiveQuery,
+    selectedTags,
+    tagMode,
+    sortKey,
+    $shownTitle$
+  );
   $: filtered = filterResult.filtered;
   $: groups = filterResult.groups;
   $: allTags = collectTags(viewFiltered);
@@ -488,7 +496,7 @@
     }
     lines.push('');
     for (const g of groups) {
-      lines.push(`## ${g.title === STANDALONE_GROUP_TITLE ? '独立笔记' : g.title}`);
+      lines.push(`## ${g.title === STANDALONE_GROUP_TITLE ? '独立笔记' : $shownTitle$(g.title)}`);
       lines.push('');
       for (const h of g.items) {
         if (h.kind === 'note') {
@@ -716,7 +724,7 @@
           {@const bookExists = !isStandalone && titleToId.has(group.title)}
           <section class="mb-8">
             <div class="mb-3 flex items-baseline gap-3 border-b border-current/10 pb-2">
-              <h2 class="text-heading font-semibold">{#if isStandalone}{$t('notebook.standalone')}{:else}{@html highlightHtml(group.title, matchTerms)}{/if}</h2>
+              <h2 class="text-heading font-semibold">{#if isStandalone}{$t('notebook.standalone')}{:else}{@html highlightHtml($shownTitle$(group.title), matchTerms)}{/if}</h2>
               <span class="text-xs text-muted">{$t('notebook.itemCount', { n: group.items.length })}</span>
               {#if !isStandalone && !bookExists}
                 <span class="rounded bg-current/10 px-2 py-0.5 text-xs text-muted">{$t('notebook.deletedBook')}</span>
@@ -761,7 +769,7 @@
                               <Fa icon={faLink} size="xs" class="mt-1 opacity-50" />
                               <p class="line-clamp-1 flex-1 break-all text-muted">
                                 {(lnk.kind === 'note' ? lnk.memo : lnk.text).slice(0, 80)}
-                                <span class="text-muted">— {lnk.bookTitle || $t('notebook.standalone')}</span>
+                                <span class="text-muted">— {$shownTitle$(lnk.bookTitle) || $t('notebook.standalone')}</span>
                               </p>
                               <button
                                 type="button"

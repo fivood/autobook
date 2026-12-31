@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { bookLabelNow, ownTitleNow } from '$lib/data/book-identity';
   import DialogTemplate from '$lib/components/dialog-template.svelte';
   import Ripple from '$lib/components/ripple.svelte';
   import { buttonClasses, inputClasses, primaryButtonClasses } from '$lib/css-classes';
@@ -68,7 +69,7 @@
     characters = Math.round((totalCharacters * progressPct) / 100);
   }
 
-  $: trimmedTitle = title.trim();
+  $: trimmedTitle = ownTitleNow(title.trim());
   $: hasConflict = !!trimmedTitle && existingTitles.includes(`${trimmedTitle}__${dateKey}`);
   $: hasBookMeta =
     !!author ||
@@ -324,7 +325,7 @@
       />
       <datalist id="manual-existing-titles">
         {#each Array.from(new Set(existingTitles.map((k) => k.split('__')[0]))) as existingTitle (existingTitle)}
-          <option value={existingTitle} />
+          <option value={existingTitle} label={bookLabelNow(existingTitle)} />
         {/each}
       </datalist>
     </label>

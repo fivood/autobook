@@ -21,6 +21,13 @@
   import type { BookCardProps } from '$lib/components/book-card/book-card-props';
   import { asBookCardId, type BookCardId } from '$lib/data/book-id';
   import {
+    bookIdentities$,
+    shownTitle$,
+    shownTitleNow,
+    ensurePrints
+  } from '$lib/data/book-identity';
+  import { openRenameDialog } from '$lib/functions/rename-book-dialog';
+  import {
     ARCHIVED_FILTER,
     archiveBooks,
     archivedTitles$,
@@ -82,6 +89,7 @@
     importBackup,
     importData,
     replicateData,
+    type DuplicateBook,
     type ImportedBook
   } from '$lib/functions/replication/replicator';
   import { throwIfAborted } from '$lib/functions/replication/replication-error';
@@ -133,7 +141,9 @@
     database.dataList$,
     database.bookmarks$,
     booklistSortOptions$,
-    idbTitleByDataId$
+    idbTitleByDataId$,
+    // Only to sort again after a rename.
+    bookIdentities$
   ]).pipe(
     map(([dataList, bookmarks, _sortOpts, titleByDataId]) => {
       const sortProp = $booklistSortOptions$[$storageSource$];
@@ -258,7 +268,9 @@
     const cards = $filteredBookCards$ || [];
     const q = debouncedSearchQuery.trim().toLowerCase();
     if (!q) return cards;
-    return cards.filter((c) => c.title.toLowerCase().includes(q));
+    return cards.filter(
+      (c) => c.title.toLowerCase().includes(q) || $shownTitle$(c.title).toLowerCase().includes(q)
+    );
   })();
   /** Never-opened books the random-quote card may draw from. The size floor
    * (stored count, every code point) keeps out comics — whose count is their
@@ -295,6 +307,7 @@
 
   onMount(() => {
     refreshArchive().catch(() => {});
+    ensurePrints();
     refreshFolders()
       // Once per library visit, after folders are loaded so newly synced books
       // land in their categories immediately. Failure is logged inside.
@@ -415,20 +428,23 @@
     const card1Prop = card1[sortProp.property] || (isTitleSort ? '' : 0);
     const card2Prop = card2[sortProp.property] || (isTitleSort ? '' : 0);
 
+    const title1 = shownTitleNow(card1.title);
+    const title2 = shownTitleNow(card2.title);
+
     let sortDiff = 0;
 
     if (sortProp.direction === SortDirection.ASC) {
       sortDiff = isTitleSort
-        ? card1.title.localeCompare(card2.title, 'ja-JP', { numeric: true })
+        ? title1.localeCompare(title2, 'ja-JP', { numeric: true })
         : +card1Prop - +card2Prop;
     } else {
       sortDiff = isTitleSort
-        ? card2.title.localeCompare(card1.title, 'ja-JP', { numeric: true })
+        ? title2.localeCompare(title1, 'ja-JP', { numeric: true })
         : +card2Prop - +card1Prop;
     }
 
     if (!sortDiff) {
-      sortDiff = card1.title.localeCompare(card2.title, 'ja-JP', { numeric: true });
+      sortDiff = title1.localeCompare(title2, 'ja-JP', { numeric: true });
     }
 
     return sortDiff;
@@ -589,6 +605,10 @@
       onBookClick(id);
     },
     startSelecting: ([id]) => startSelectingFrom(id),
+    rename: ([id]) => {
+      const [title] = titlesForIds([id]);
+      if (title) openRenameDialog(title);
+    },
     addToFolder,
     exportText: exportBookText,
     exportBooks: onReplicateData,
@@ -818,7 +838,7 @@
             props: {
               title: tImmediate('vaultSync.keptTitle'),
               message: tImmediate('vaultSync.keptMessage', {
-                titles: kept.map((b) => b.title).join('\n')
+                titles: kept.map((b) => shownTitleNow(b.title)).join('\n')
               })
             }
           }
@@ -882,7 +902,11 @@
         $readingGoalsMergeMode$
       ),
       files,
-      cancelSignal
+      cancelSignal,
+      undefined,
+      undefined,
+      // Each note mirrors one path, so two alike are still two.
+      true
     ).catch((err) => ({ error: err.message as string, imported: [] as ImportedBook[] }));
     resetProgress();
 
@@ -893,7 +917,7 @@
       if (!source) continue;
       // importData returns the library-card id; the row we need to stamp is
       // keyed by the IDB id, so find it by title rather than by that number.
-      const row = (await db.getAll('data')).find((b) => b.title === entry.file.name && !b.sourcePath);
+      const row = (await db.getAll('data')).find((b) => b.title === entry.title && !b.sourcePath);
       if (row) await db.put('data', { ...row, sourcePath: source.path });
       await reassignVaultCategory(entry.id, source.path);
     }
@@ -911,6 +935,18 @@
     if (!category) return;
     const folder = await findOrCreateLocalFolder(category);
     if (folder) await addBooksToFolder([cardId], folder.id);
+  }
+
+  function describeDuplicates(duplicates: DuplicateBook[]) {
+    const SHOWN = 8;
+    const lines = duplicates
+      .slice(0, SHOWN)
+      .map(({ file, title }) => `· ${file.name} → ${shownTitleNow(title)}`);
+    if (duplicates.length > SHOWN) lines.push(`… +${duplicates.length - SHOWN}`);
+    return tImmediate('manager.duplicates.body', {
+      n: duplicates.length,
+      titles: lines.join('\n')
+    });
   }
 
   /** `reportErrors: false` hands failures back instead of opening a dialog —
@@ -963,9 +999,15 @@
       cancelSignal,
       $fileCountData$,
       skipTitles
-    ).catch((catchedError) => ({ error: catchedError.message as string, imported: [], skipped: [] }));
+    ).catch((catchedError) => ({
+      error: catchedError.message as string,
+      imported: [],
+      skipped: [],
+      duplicates: [] as DuplicateBook[]
+    }));
 
     const error = result.error;
+    const duplicateNote = result.duplicates.length ? describeDuplicates(result.duplicates) : '';
 
     await assignImportedFolders(result.imported);
 
@@ -980,8 +1022,23 @@
           () => undefined
         );
       }
-      if (reportErrors) showError(errorTitle, error, tImmediate('manager.importError'));
+      if (reportErrors) {
+        showError(
+          errorTitle,
+          [error, duplicateNote].filter(Boolean).join('\n\n'),
+          tImmediate('manager.importError')
+        );
+      }
     } else {
+      if (reportErrors && duplicateNote) {
+        dialogManager.dialogs$.next([
+          {
+            component: MessageDialog,
+            props: { title: tImmediate('manager.duplicates.title'), message: duplicateNote }
+          }
+        ]);
+      }
+
       // Large-file hint: a big comic/scanned-PDF imported into the browser
       // (IndexedDB) store bloats it and slows every book-list refresh. When a
       // Tauri filesystem is available, nudge the user to switch instead of
@@ -1275,7 +1332,7 @@
     const titles = $bookCards$.filter((card) => bookIds.includes(card.id)).map((card) => card.title);
     if (!titles.length) return;
     const SHOWN = 5;
-    const lines = titles.slice(0, SHOWN).map((title) => `· ${title}`);
+    const lines = titles.slice(0, SHOWN).map((title) => `· ${shownTitleNow(title)}`);
     if (titles.length > SHOWN) {
       lines.push(tImmediate('manager.deleteBooksConfirm.more', { n: titles.length - SHOWN }));
     }

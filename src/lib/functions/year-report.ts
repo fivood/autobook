@@ -8,6 +8,7 @@ import type { AuthorRow } from '$lib/components/statistics/books-summary';
 import type { BooksDbStatistic } from '$lib/data/database/books-db/versions/books-db';
 import type { HighlightStatsSummary } from '$lib/functions/highlight-stats';
 import type { YearSummary } from '$lib/components/statistics/statistics-year/year-summary';
+import { bookLabelNow } from '$lib/data/book-identity';
 import { toTimeString } from '$lib/functions/statistic-util';
 import { highlightSlotLabel, highlightSlots } from '$lib/functions/highlight-stats';
 import { UNKNOWN_AUTHOR_KEY } from '$lib/components/statistics/books-summary';
@@ -92,7 +93,7 @@ export function buildYearReportMarkdown(input: YearReportInput): string {
     lines.push('|---|---|---|---|');
     topInRange.forEach(([title, v], i) => {
       const amount = v.pages ? `${v.pages.toLocaleString()} 页` : v.chars.toLocaleString();
-      lines.push(`| ${i + 1} | ${title} | ${toTimeString(v.seconds)} | ${amount} |`);
+      lines.push(`| ${i + 1} | ${bookLabelNow(title)} | ${toTimeString(v.seconds)} | ${amount} |`);
     });
     lines.push('');
   }
@@ -143,9 +144,9 @@ export function buildYearReportMarkdown(input: YearReportInput): string {
         `- 最强的一天：${year.bestDay.dateKey} · ${toTimeString(year.bestDay.seconds)} · ${year.bestDay.chars.toLocaleString()} 字`
       );
     }
-    if (year.firstDay) lines.push(`- 起点：${year.firstDay.dateKey} · ${year.firstDay.titles.join('、')}`);
+    if (year.firstDay) lines.push(`- 起点：${year.firstDay.dateKey} · ${year.firstDay.titles.map(bookLabelNow).join('、')}`);
     if (year.lastDay && year.lastDay.dateKey !== year.firstDay?.dateKey) {
-      lines.push(`- 最新：${year.lastDay.dateKey} · ${year.lastDay.titles.join('、')}`);
+      lines.push(`- 最新：${year.lastDay.dateKey} · ${year.lastDay.titles.map(bookLabelNow).join('、')}`);
     }
     lines.push('');
 
@@ -166,7 +167,7 @@ export function buildYearReportMarkdown(input: YearReportInput): string {
       lines.push('### 全年 Top 书籍', '');
       year.topBooks.forEach((b, i) => {
         const amount = b.pages ? `${b.pages.toLocaleString()} 页` : `${b.chars.toLocaleString()} 字`;
-        lines.push(`${i + 1}. **${b.title}** — ${toTimeString(b.seconds)} · ${amount} · ${b.days} 天`);
+        lines.push(`${i + 1}. **${bookLabelNow(b.title)}** — ${toTimeString(b.seconds)} · ${amount} · ${b.days} 天`);
       });
       lines.push('');
     }
@@ -220,7 +221,7 @@ export function buildYearReportMarkdown(input: YearReportInput): string {
       lines.push('### Top 划线最多的书', '');
       for (const [i, b] of highlights.byBook.slice(0, 10).entries()) {
         const notes = b.notes ? ` · ${b.notes} 笔记` : '';
-        lines.push(`${i + 1}. **${b.title}** — ${b.highlights} 高亮${notes}`);
+        lines.push(`${i + 1}. **${bookLabelNow(b.title)}** — ${b.highlights} 高亮${notes}`);
       }
       lines.push('');
     }

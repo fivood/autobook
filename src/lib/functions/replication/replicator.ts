@@ -10,6 +10,7 @@ import { BaseStorageHandler, FilePrefix } from '$lib/data/storage/handler/base-h
 import { storage } from '$lib/data/window/navigator/storage';
 import { StorageDataType, StorageKey } from '$lib/data/storage/storage-types';
 import { database, requestPersistentStorage$ } from '$lib/data/store';
+import { BlobReader, TextWriter, ZipReader } from '@zip.js/zip.js';
 import { sniffFormat, sniffZipKind } from '$lib/functions/file-loaders/utils/sniff-format';
 
 // dev-only console toggle: window.__forceNativeMobi(true) forces the built-in
@@ -40,6 +41,13 @@ const loadCbr = () => import('$lib/functions/file-loaders/cbr/load-cbr').then((m
 const loadHtmlz = () =>
   import('$lib/functions/file-loaders/htmlz/load-htmlz').then((m) => m.default);
 import { detectSourceFormat } from '$lib/functions/book-format';
+import { filePrint, planImport, textPrint } from '$lib/functions/book-print';
+import {
+  bookIdentities$,
+  ensurePrints,
+  recordPrints,
+  saveBookIdentity
+} from '$lib/data/book-identity';
 import { logger } from '$lib/data/logger';
 import { tImmediate } from '$lib/i18n';
 import { handleErrorDuringReplication } from '$lib/functions/replication/error-handler';
@@ -57,6 +65,35 @@ export interface ImportedBook {
   /** Whatever id this storage source gives the library card — the IDB row id
    * under browser storage, `stableIdFromTitle` under external file storage. */
   id: BookCardId;
+  /** Title it was saved under, which can differ from the file's own. */
+  title: string;
+}
+
+/**
+ * A folder-library book that was never opened since prints exist has none, and
+ * without them an import under its title replaces it. So read that one book.
+ */
+async function recordShelfPrints(
+  handler: BaseStorageHandler,
+  title: string,
+  originalFormat: string | undefined
+) {
+  if (bookIdentities$.getValue().get(title)?.format) return;
+  handler.startContext({ title, imagePath: '' });
+  let book = await handler.getBook();
+  if (book instanceof File) {
+    const zip = new ZipReader(new BlobReader(book));
+    const entry = (await zip.getEntries()).find((e) => e.filename === 'staticdata.json');
+    const text = entry && !entry.directory && (await entry.getData?.(new TextWriter()));
+    book = text && { ...JSON.parse(text), originalFormat };
+  }
+  if (book && !(book instanceof File)) await recordPrints({ ...book, title });
+}
+
+/** A file whose book is already in the library under another title. */
+export interface DuplicateBook {
+  file: File;
+  title: string;
 }
 
 export async function importData(
@@ -65,13 +102,16 @@ export async function importData(
   files: File[],
   cancelSignal: AbortSignal,
   fileCountData?: Record<string, number>,
-  skipTitles?: ReadonlySet<string>
+  skipTitles?: ReadonlySet<string>,
+  /** Don't look for the same content under other titles. */
+  keepCopies = false
 ) {
   // Paired with the source File so the caller can map an import back to the
   // folder it came from. `dataIds` was collected here and never read.
   const imported: ImportedBook[] = [];
-  /** Files left out because `skipTitles` already had their title. */
+  /** Files left out because the library already has the book. */
   const skipped: File[] = [];
+  const duplicates: DuplicateBook[] = [];
   const tasks: Promise<void>[] = [];
   const lastBookModified = new Date().getTime();
   const progressBase = 3; // load -> save -> cover;
@@ -99,6 +139,10 @@ export async function importData(
   }
 
   let newFileData = 0;
+
+  // Reading the shelf here can start the library's loading state; the
+  // dataListChanged$ after the last file ends it.
+  await ensurePrints();
 
   files.forEach((file) =>
     tasks.push(
@@ -206,17 +250,49 @@ export async function importData(
 
           currentTitle = bookContent.title;
 
-          // Saving under a title the library already has does not add a second
-          // card: the book is keyed by title, so it overwrites the existing one's
-          // content — and every bookmark and highlight offset into it then points
-          // at different text. Only the Kindle import asks for this, since the same
-          // book comes back there as an epub under a different file name.
+          // Only the Kindle import asks for this: the same book comes back
+          // there as an epub under a different file name.
           if (skipTitles?.has(bookContent.title.trim())) {
             skipped.push(file);
             checkCancelAndProgress(cancelSignal, true, true);
             checkCancelAndProgress(cancelSignal, true, true);
             return;
           }
+
+          // Saving under a title the library already has does not add a second
+          // card: it replaces that book's text, and every bookmark and highlight
+          // into it then points at different words. planImport picks the title.
+          const words = await textPrint(bookContent.elementHtml, bookContent.originalFormat);
+          const prints = [await filePrint(file), ...(words ? [words] : [])];
+          const shelf = new Map(
+            (await targetHandler.getBookList()).map((card) => [card.title, card.originalFormat])
+          );
+          // Without words of its own there is nothing to compare, and a comic
+          // is a gigabyte to read. A copy too damaged to read is no obstacle:
+          // importing over it is the repair.
+          if (words && shelf.has(bookContent.title)) {
+            await recordShelfPrints(
+              targetHandler,
+              bookContent.title,
+              shelf.get(bookContent.title)
+            ).catch(() => {});
+          }
+          const plan = planImport(
+            { title: bookContent.title, prints, format: bookContent.originalFormat },
+            [...bookIdentities$.getValue().values()].filter(
+              (entry) => !keepCopies || entry.title === bookContent.title
+            ),
+            shelf
+          );
+
+          if (plan.action === 'skip') {
+            skipped.push(file);
+            duplicates.push({ file, title: plan.title });
+            checkCancelAndProgress(cancelSignal, true, true);
+            checkCancelAndProgress(cancelSignal, true, true);
+            return;
+          }
+          bookContent.title = plan.title;
 
           // Side channel off the loader — must not reach saveBook, which
           // persists whatever it is handed (IDB row for browser storage, a
@@ -232,7 +308,18 @@ export async function importData(
           // saveBook hands back the library-card id for whichever storage
           // source this handler is; tagging it here is the one audited
           // crossing between the raw number and the branded space.
-          imported.push({ file, id: asBookCardId(await targetHandler.saveBook(bookContent, false)) });
+          imported.push({
+            file,
+            id: asBookCardId(await targetHandler.saveBook(bookContent, false)),
+            title: bookContent.title
+          });
+
+          await saveBookIdentity({
+            title: bookContent.title,
+            prints,
+            format: bookContent.originalFormat,
+            ...(plan.displayTitle ? { displayTitle: plan.displayTitle } : {})
+          });
 
           if (extractedMetadata) {
             try {
@@ -269,6 +356,8 @@ export async function importData(
 
   await Promise.all(tasks).catch(() => {});
 
+  if (duplicates.length) database.dataListChanged$.next(targetHandler);
+
   if (fileCountData && newFileData) {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(
@@ -291,7 +380,7 @@ export async function importData(
     shown.push(tImmediate('manager.importFailedMore', { n: failures.length - shown.length }));
   }
 
-  return { error: shown.join('\n'), imported, skipped };
+  return { error: shown.join('\n'), imported, skipped, duplicates };
 }
 
 export async function importBackup(

@@ -5,6 +5,7 @@ import type { BookCardId } from '$lib/data/book-id';
 export interface BookActions {
   open: (ids: BookCardId[]) => unknown;
   startSelecting: (ids: BookCardId[]) => unknown;
+  rename: (ids: BookCardId[]) => unknown;
   addToFolder: (ids: BookCardId[], folderId: number) => unknown;
   exportText: (ids: BookCardId[]) => unknown;
   exportBooks: (ids: BookCardId[]) => unknown;

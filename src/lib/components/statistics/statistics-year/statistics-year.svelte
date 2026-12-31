@@ -1,4 +1,5 @@
 <script lang="ts">
+  import BookTitle from '$lib/components/book-title.svelte';
   /**
    * The year view. Until now a year could only be seen by exporting the
    * markdown report — the richest data in the app was the data you had to
@@ -320,7 +321,7 @@
         <div class="mt-3 grid gap-1 text-xs">
           {#each highlights.byBook.slice(0, 5) as book (book.title)}
             <div class="grid items-center gap-2" style="grid-template-columns: 1fr 5rem 5rem;">
-              <div class="truncate" title={book.title}>{book.title}</div>
+              <BookTitle title={book.title} />
               <div class="text-right tabular-nums">
                 {$t('stats.year.highlightCount')}
                 {book.highlights}
@@ -345,7 +346,7 @@
         {#each summary.topBooks as book, i (book.title)}
           <div class="grid items-center gap-2" style="grid-template-columns: 1.5rem 1fr 5rem 6rem;">
             <div class="tabular-nums text-muted">{i + 1}</div>
-            <div class="truncate" title={book.title}>{book.title}</div>
+            <BookTitle title={book.title} />
             <div class="text-right tabular-nums">{formatDuration(book.seconds)}</div>
             <div class="text-right tabular-nums text-muted">
               {book.pages

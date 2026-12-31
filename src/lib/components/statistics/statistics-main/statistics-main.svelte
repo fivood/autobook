@@ -1,4 +1,6 @@
 <script lang="ts">
+  import BookTitle from '$lib/components/book-title.svelte';
+  import { shownTitle$ } from '$lib/data/book-identity';
   import { formatDuration as sharedFormatDuration } from '$lib/components/statistics/statistics-format';
   /**
    * Redesigned main statistics tab (1.19.0). Session-based hero + DOW×hour
@@ -191,7 +193,7 @@
             class="grid grid-cols-[2rem_1fr_auto] gap-3 items-center text-sm py-1 border-b border-current/20"
           >
             <div class="text-muted tabular-nums">#{i + 1}</div>
-            <div class="truncate" title={book.title}>{book.title}</div>
+            <BookTitle title={book.title} />
             <div class="text-muted tabular-nums text-right">
               {$t('stats.main.topBookMeta', { duration: formatDuration(book.seconds), days: book.days })}
             </div>
@@ -228,8 +230,8 @@
           <div class="text-xs text-muted">{$t('stats.main.firstDay')}</div>
           <div class="text-heading font-semibold">{summary.firstDay.dateKey}</div>
           {#if summary.firstDay.titles.length}
-            <div class="text-caption text-muted mt-1 truncate" title={summary.firstDay.titles.join(', ')}>
-              {summary.firstDay.titles.join(' · ')}
+            <div class="text-caption text-muted mt-1 truncate" title={summary.firstDay.titles.map($shownTitle$).join(', ')}>
+              {summary.firstDay.titles.map($shownTitle$).join(' · ')}
             </div>
           {/if}
         </div>

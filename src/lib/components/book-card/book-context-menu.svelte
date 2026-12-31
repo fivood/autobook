@@ -45,6 +45,13 @@
       on:click={() => run(actions.open)}
       on:keyup={activateOnKeyup}
     >{$t('manager.context.open')}</div>
+    <div
+      tabindex="0"
+      role="button"
+      class="menu-item"
+      on:click={() => run(actions.rename)}
+      on:keyup={activateOnKeyup}
+    >{$t('rename.action')}</div>
   {/if}
   {#if !selectMode}
     <div

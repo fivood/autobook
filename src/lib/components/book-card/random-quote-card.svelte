@@ -7,6 +7,7 @@
 </script>
 
 <script lang="ts">
+  import { shownTitle$ } from '$lib/data/book-identity';
   import type { BookCardId } from '$lib/data/book-id';
   import type { StorageKey } from '$lib/data/storage/storage-types';
   import { t } from '$lib/i18n';
@@ -50,11 +51,11 @@
     <button
       type="button"
       class="flex-1 rounded text-left hover-soft"
-      title={$t('library.quote.open', { title: quote.title })}
+      title={$t('library.quote.open', { title: $shownTitle$(quote.title) })}
       on:click={() => quote && dispatch('open', { id: quote.id, pos: quote.pos })}
     >
       <p class="quote-text leading-relaxed">{quote.text}</p>
-      <p class="mt-1 text-right text-sm opacity-60">——《{quote.title}》</p>
+      <p class="mt-1 text-right text-sm opacity-60">——《{$shownTitle$(quote.title)}》</p>
     </button>
     <button
       type="button"

@@ -24,6 +24,7 @@
     ttsShortcut$,
     ttsToggleRequest$
   } from '$lib/data/store';
+  import { refreshBookIdentities } from '$lib/data/book-identity';
   import { startSyncLoop } from '$lib/data/sync/sync-manager';
   import { NAV_DESTINATIONS } from '$lib/components/merged-header-icon/merged-entries';
   import { availableThemes } from '$lib/data/theme-option';
@@ -253,6 +254,7 @@
     // Always, not only with sync on: the loop also records statistics
     // deletions, which a later enable would otherwise pull straight back.
     if (browser) startSyncLoop();
+    refreshBookIdentities().catch(() => {});
     if (!isTauri()) return;
 
     syncAlwaysOnTop();

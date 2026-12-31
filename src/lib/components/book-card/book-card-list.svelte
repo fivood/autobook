@@ -7,6 +7,7 @@
   import Popover from '$lib/components/popover/popover.svelte';
   import { bookCoverMinWidth$ } from '$lib/data/store';
   import { activateOnKeyup } from '$lib/functions/utils';
+  import { shownTitle$ } from '$lib/data/book-identity';
   import { cardSourceFormat } from '$lib/functions/book-format';
   import { t, tImmediate } from '$lib/i18n';
   import { createEventDispatcher } from 'svelte';
@@ -277,7 +278,12 @@
         class:rounded-tl-xl={bookCard.id === currentBookId}
         class:mdc-elevation--z4={selectedBookIds.has(bookCard.id) || bookCard.id === currentBookId}
       >
-        <BookCard {...bookCard} on:click={(ev) => onBookCardClick(bookCard.id, ev)} />
+        <BookCard
+          {...bookCard}
+          title={$shownTitle$(bookCard.title)}
+          originalFormat={cardSourceFormat(bookCard)}
+          on:click={(ev) => onBookCardClick(bookCard.id, ev)}
+        />
 
         {#if selectedBookIds.has(bookCard.id)}
           <div
@@ -346,7 +352,7 @@
     style="left:{detailPos.left}px;top:{detailPos.top}px;"
     role="tooltip"
   >
-    <div class="detail-title" title={detailCard.title}>{detailCard.title}</div>
+    <div class="detail-title" title={$shownTitle$(detailCard.title)}>{$shownTitle$(detailCard.title)}</div>
     <div class="detail-grid">
       {#if detailFormat}
         <span>{$t('bookCard.format')}</span><span>{detailFormat}</span>

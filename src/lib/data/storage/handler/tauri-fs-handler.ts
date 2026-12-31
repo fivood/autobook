@@ -545,7 +545,7 @@ export class TauriFsStorageHandler extends BaseStorageHandler {
       data,
       file && skipTimestampFallback ? '' : file?.name
     );
-    const { characters, lastBookModified, lastBookOpen } =
+    const { characters, lastBookModified, lastBookOpen, originalFormat } =
       BaseStorageHandler.getBookMetadata(filename);
 
     if (file && this.saveBehavior === ReplicationSaveBehavior.NewOnly) {
@@ -576,7 +576,12 @@ export class TauriFsStorageHandler extends BaseStorageHandler {
     }
 
     await this.writeFileTo(dirPath, filename, bookBytes, files, file, isFile ? 0.6 : 0.4);
-    this.addBookCard(this.currentContext.title, { characters, lastBookModified, lastBookOpen });
+    this.addBookCard(this.currentContext.title, {
+      characters,
+      lastBookModified,
+      lastBookOpen,
+      ...(originalFormat ? { originalFormat } : {})
+    });
     // Must be the same id `addBookCard` gives the library card — anything
     // keyed on the returned id (folder assignments) has to line up with what
     // the grid shows. Books live as files here, so there is no IDB row and no

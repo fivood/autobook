@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { bookLabelNow } from '$lib/data/book-identity';
   import { onKeyUpStatisticsTab } from '../../../routes/b/on-keydown-reader';
   import { faSpinner } from '@fortawesome/free-solid-svg-icons';
   import ConfirmDialog from '$lib/components/confirm-dialog.svelte';
@@ -630,7 +631,9 @@
                 tImmediate('stats.delete.syncHint'),
                 `${tImmediate('stats.delete.titles', { n: titlesToDelete.size })}\n${[
                   ...titlesToDelete
-                ].join('\n\n')}`
+                ]
+                  .map(bookLabelNow)
+                  .join('\n\n')}`
               ].join('\n\n'),
               contentStyles: 'white-space: pre-line;max-height: 20rem;overflow: auto;',
               resolver

@@ -359,7 +359,8 @@ async function cleanup(bookId, snap) {
       q.onsuccess = () => {
         const db = q.result;
         const names = [
-          'data', 'bookmark', 'highlight', 'lastItem', 'archived', 'statistic', 'session', 'lastModified'
+          'data', 'bookmark', 'highlight', 'lastItem', 'archived', 'statistic', 'session', 'lastModified',
+          'bookIdentity'
         ].filter(n => db.objectStoreNames.contains(n));
         const tx = db.transaction(names, 'readwrite');
         const sweep = (name, hit) => {
@@ -380,6 +381,7 @@ async function cleanup(bookId, snap) {
         // so it needs clearing explicitly or a failed run leaves the suite's
         // book hidden from the library forever.
         sweep('archived', (k) => ours(k));
+        sweep('bookIdentity', (k) => ours(k));
         sweep('statistic', (_, v) => ours(v.title));
         sweep('session', (_, v) => ours(v.title));
         sweep('lastModified', (_, v) => ours(v.title));

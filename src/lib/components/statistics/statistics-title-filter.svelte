@@ -1,4 +1,6 @@
 <script lang="ts">
+  import BookTitle from '$lib/components/book-title.svelte';
+  import { shownTitle$ } from '$lib/data/book-identity';
   import {
     faCalendar,
     faCalendarXmark,
@@ -112,7 +114,9 @@
     tick().then(() => {
       filteredTitles = titlesToFilter.filter(
         (filterItem) =>
-          (!titleFilter || filterItem.title.includes(titleFilter)) &&
+          (!titleFilter ||
+            filterItem.title.includes(titleFilter) ||
+            $shownTitle$(filterItem.title).includes(titleFilter)) &&
           (!$lastStatisticsFilterDateRangeOnly$ ||
             titlesInStatisticsDateRange.has(filterItem.title)) &&
           (!$lastStatisticsFilterShowSelectedTitlesOnly$ || filterItem.isSelected)
@@ -249,11 +253,10 @@
             }}
           />
           <div
-            class="line-clamp-3"
+            class="min-w-0"
             class:opacity-50={!titlesInStatisticsDateRange.has(currentTitlesToFilterRow.title)}
-            title={currentTitlesToFilterRow.title}
           >
-            {currentTitlesToFilterRow.title}
+            <BookTitle title={currentTitlesToFilterRow.title} />
           </div>
         {/each}
       </div>
