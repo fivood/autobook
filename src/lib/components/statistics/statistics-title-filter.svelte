@@ -1,4 +1,6 @@
 <script lang="ts">
+  import BookTitle from '$lib/components/book-title.svelte';
+  import { shownTitle$ } from '$lib/data/book-identity';
   import {
     faCalendar,
     faCalendarXmark,
@@ -27,6 +29,7 @@
   import { debounceTime, fromEvent, tap } from 'rxjs';
   import { createEventDispatcher, onMount, tick } from 'svelte';
   import Fa from 'svelte-fa';
+  import { t } from '$lib/i18n';
 
   export let statisticsTitleFilters: Map<string, boolean>;
   export let titlesInStatisticsDateRange: Set<string>;
@@ -99,7 +102,6 @@
     }
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   function setTitlesToFilter(_: any) {
     const entries = [...statisticsTitleFilters.entries()];
 
@@ -108,12 +110,13 @@
     applyTitleFilters();
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   function applyTitleFilters(..._: any) {
     tick().then(() => {
       filteredTitles = titlesToFilter.filter(
         (filterItem) =>
-          (!titleFilter || filterItem.title.includes(titleFilter)) &&
+          (!titleFilter ||
+            filterItem.title.includes(titleFilter) ||
+            $shownTitle$(filterItem.title).includes(titleFilter)) &&
           (!$lastStatisticsFilterDateRangeOnly$ ||
             titlesInStatisticsDateRange.has(filterItem.title)) &&
           (!$lastStatisticsFilterShowSelectedTitlesOnly$ || filterItem.isSelected)
@@ -170,8 +173,8 @@
 {$resizeHandler$ ?? ''}
 <div class="flex items-center p-4">
   <button
-    title="关闭标题筛选"
-    class="flex items-end md:items-center"
+    title={$t('stats.filter.close')}
+    class="btn-icon"
     on:click={() => dispatch('close')}
   >
     <Fa icon={faXmark} />
@@ -180,15 +183,15 @@
 <div class="flex flex-col flex-1 px-4">
   <input
     type="search"
-    placeholder="筛选标题"
-    class="w-full text-black"
+    placeholder={$t('stats.filter.placeholder')}
+    class="settings-input w-full placeholder:text-current/70"
     bind:value={titleFilter}
     on:input={handleTitleFilterChange}
   />
-  <div class="flex justify-between mt-6 text-2xl">
+  <div class="flex justify-between mt-6 text-lg">
     <button
-      title="应用筛选"
-      class="hover:text-red-500"
+      title={$t('stats.filter.apply')}
+      class="btn-icon"
       on:click={() => {
         dispatch('applyFilter', titlesToFilter);
         dispatch('close');
@@ -196,26 +199,26 @@
     >
       <Fa icon={faCircleCheck} />
     </button>
-    <button title="全选" class="hover:text-red-500" on:click={() => handleSelectAll(true)}>
+    <button title={$t('stats.filter.selectAll')} class="btn-icon" on:click={() => handleSelectAll(true)}>
       <Fa icon={faListCheck} />
     </button>
-    <button title="取消全选" class="hover:text-red-500" on:click={() => handleSelectAll(false)}>
+    <button title={$t('stats.filter.selectNone')} class="btn-icon" on:click={() => handleSelectAll(false)}>
       <Fa icon={faList} />
     </button>
     <button
       title={$lastStatisticsFilterDateRangeOnly$
-        ? '显示所有时间的标题'
-        : '仅显示所选日期范围的标题'}
-      class="hover:text-red-500"
+        ? $t('stats.filter.allTime')
+        : $t('stats.filter.rangeOnly')}
+      class="btn-icon"
       on:click={() => ($lastStatisticsFilterDateRangeOnly$ = !$lastStatisticsFilterDateRangeOnly$)}
     >
       <Fa icon={$lastStatisticsFilterDateRangeOnly$ ? faCalendarXmark : faCalendar} />
     </button>
     <button
       title={$lastStatisticsFilterShowSelectedTitlesOnly$
-        ? '显示所有标题'
-        : '仅显示选中的标题'}
-      class="hover:text-red-500"
+        ? $t('stats.filter.showAll')
+        : $t('stats.filter.selectedOnly')}
+      class="btn-icon"
       on:click={() =>
         ($lastStatisticsFilterShowSelectedTitlesOnly$ =
           !$lastStatisticsFilterShowSelectedTitlesOnly$)}
@@ -224,8 +227,8 @@
     </button>
     {#if $preFilteredTitlesForStatistics$.size}
       <button
-        title="移除预筛选"
-        class="hover:text-red-500"
+        title={$t('stats.filter.clearPrefilter')}
+        class="btn-icon"
         on:click={() => dispatch('clearPrefilter')}
       >
         <Fa icon={faTrash} />
@@ -250,24 +253,24 @@
             }}
           />
           <div
-            class="line-clamp-3"
+            class="min-w-0"
             class:opacity-50={!titlesInStatisticsDateRange.has(currentTitlesToFilterRow.title)}
-            title={currentTitlesToFilterRow.title}
           >
-            {currentTitlesToFilterRow.title}
+            <BookTitle title={currentTitlesToFilterRow.title} />
           </div>
         {/each}
       </div>
     {:else}
-      <div class="mt-6 text-2xl text-center">没有可筛选的标题</div>
+      <div class="mt-6 text-center text-muted">{$t('stats.filter.empty')}</div>
     {/if}
   </div>
   <div
-    class="my-6 flex justify-between"
+    class="my-6 flex items-center justify-between"
     class:invisible={statisticsTitleFilterMaxPages < 2}
     bind:this={statisticsTitleFilterButtonContainer}
   >
     <button
+      class="btn-icon"
       disabled={currentStatisticsTitleFilterPage === 1}
       class:opacity-25={currentStatisticsTitleFilterPage === 1}
       class:cursor-not-allowed={currentStatisticsTitleFilterPage === 1}
@@ -277,6 +280,7 @@
     </button>
     <div class="mx-6">{statisticsTitleFilterPageLabel}</div>
     <button
+      class="btn-icon"
       disabled={currentStatisticsTitleFilterPage === statisticsTitleFilterMaxPages}
       class:opacity-25={currentStatisticsTitleFilterPage === statisticsTitleFilterMaxPages}
       class:cursor-not-allowed={currentStatisticsTitleFilterPage === statisticsTitleFilterMaxPages}

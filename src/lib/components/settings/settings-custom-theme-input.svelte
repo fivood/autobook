@@ -34,12 +34,13 @@
 <span>{label}</span>
 <input
   type="color"
-  class="border border-black"
+  class="h-8 w-14 cursor-pointer rounded-md border-2 border-current/40 bg-transparent p-1"
   value={values.hexExpression}
   on:change={handleColorChange}
 />
 <input
   type="number"
+  class="settings-input w-full"
   step="0.1"
   min="0"
   max="1"
