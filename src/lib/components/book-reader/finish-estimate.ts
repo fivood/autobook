@@ -44,6 +44,14 @@ const MIN_MANUAL_SECONDS = 600;
 const MIN_ENGINE_SECONDS = 60;
 /** Older samples fade once this much is collected: voices get switched. */
 const SAMPLE_WINDOW_SECONDS = 1800;
+/** Nobody reads 3,000 characters a minute: pages going by faster than this are
+ *  being leafed through, to find a place or to look ahead. */
+const LEAFING_CHARS_PER_SECOND = 50;
+/** One move can take several ticks (a scroll with short stops in it), so it is
+ *  judged once nothing has moved for this long — or, when the page never rests,
+ *  every `MOVE_MAX_SECONDS`. */
+const MOVE_SETTLE_SECONDS = 5;
+const MOVE_MAX_SECONDS = 30;
 /** The typewriter's speed counts every character, the book's length leaves out
  *  punctuation. Its share in Chinese prose; only used until it has run once. */
 const TYPEWRITER_COUNTED_SHARE = 0.85;
@@ -52,6 +60,8 @@ function manualPace(rows: Row[]): number | null {
   let seconds = 0;
   let characters = 0;
   for (const row of rows) {
+    // Kindle days are imported with their time but no characters.
+    if (!row.charactersRead) continue;
     seconds += row.readingTime - (row.ttsSeconds || 0) - (row.typewriterSeconds || 0);
     characters += row.charactersRead - (row.ttsCharacters || 0) - (row.typewriterCharacters || 0);
   }
@@ -87,14 +97,68 @@ export function addEngineSample(
   return next;
 }
 
-function samplePace(sample: EngineSample | undefined, speed: number): number | null {
-  if (!sample || sample.characters <= 0 || sample.seconds < MIN_ENGINE_SECONDS) return null;
+/** Manual reading since the last move that was judged, and the pace so far. */
+export interface ManualTrack {
+  sample?: EngineSample;
+  characters: number;
+  seconds: number;
+  /** Seconds since the current move began; 0 while the page rests. */
+  moving: number;
+  /** Seconds since anything last moved. */
+  still: number;
+}
+
+/** What a book already has recorded, weighing no more than a quarter of an
+ *  hour so that reading on soon outweighs it. */
+export function startManualTrack(sample: EngineSample | undefined, bookRows: Row[]): ManualTrack {
+  const pace = manualPace(bookRows);
+  const seconds = SAMPLE_WINDOW_SECONDS / 2;
+  return {
+    sample:
+      sample ?? (pace ? { characters: pace * seconds, seconds, speedSeconds: seconds } : undefined),
+    characters: 0,
+    seconds: 0,
+    moving: 0,
+    still: 0
+  };
+}
+
+/** One tick of manual reading. The time spent on a page counts towards the move
+ *  that leaves it; `seconds` is negative when idle time is taken back. */
+export function trackManual(track: ManualTrack, characters: number, seconds: number): ManualTrack {
+  const next: ManualTrack = {
+    sample: track.sample,
+    characters: track.characters + characters,
+    seconds: Math.max(0, track.seconds + seconds),
+    moving: characters || track.moving ? track.moving + Math.max(1, seconds) : 0,
+    still: characters ? 0 : track.still + seconds
+  };
+  if (!next.moving || (next.still < MOVE_SETTLE_SECONDS && next.moving < MOVE_MAX_SECONDS)) {
+    return next;
+  }
+  const leafing = Math.abs(next.characters) > LEAFING_CHARS_PER_SECOND * next.seconds;
+  return {
+    sample: leafing ? next.sample : addEngineSample(next.sample, next.characters, next.seconds, 1),
+    characters: 0,
+    seconds: 0,
+    moving: 0,
+    still: 0
+  };
+}
+
+function samplePace(
+  sample: EngineSample | undefined,
+  speed: number,
+  minSeconds = MIN_ENGINE_SECONDS
+): number | null {
+  if (!sample || sample.characters <= 0 || sample.seconds < minSeconds) return null;
   return (sample.characters / sample.speedSeconds) * speed;
 }
 
 export function resolvePaces(input: {
   bookRows: Row[];
   otherRows: Row[];
+  manualSample?: EngineSample;
   ttsSample?: EngineSample;
   typewriterSample?: EngineSample;
   ttsRate: number;
@@ -105,7 +169,10 @@ export function resolvePaces(input: {
     return fallback ? { charsPerSecond: fallback, guess: true } : null;
   };
   return {
-    manual: pick(manualPace(input.bookRows), manualPace(input.otherRows)),
+    manual: pick(
+      samplePace(input.manualSample, 1, MIN_MANUAL_SECONDS),
+      manualPace(input.otherRows)
+    ),
     typewriter: pick(
       samplePace(input.typewriterSample, input.typewriterSpeed),
       input.typewriterSpeed * TYPEWRITER_COUNTED_SHARE

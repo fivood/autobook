@@ -24,6 +24,8 @@
   import {
     addEngineSample,
     resolvePaces,
+    startManualTrack,
+    trackManual,
     type ReadingPaces
   } from '$lib/components/book-reader/finish-estimate';
   import { logger } from '$lib/data/logger';
@@ -57,6 +59,7 @@
   import { clickOutside } from '$lib/functions/use-click-outside';
   import { filterNotNullAndNotUndefined } from '$lib/functions/utils';
   import {
+    filter,
     fromEvent,
     interval,
     merge,
@@ -209,10 +212,10 @@
       playbackCharacterDiff
     );
 
-    // Mirror into the pause-to-pause session buffer. Positive-only accumulation
-    // so history-reverts don't turn the row negative when it commits.
+    // Mirror into the pause-to-pause session buffer. Idle time taken back is a
+    // negative timeDiff and has to come off here too.
     if (activeSessionStartTs) {
-      if (timeDiff > 0) activeSessionDurationSec += timeDiff;
+      activeSessionDurationSec = Math.max(0, activeSessionDurationSec + timeDiff);
       if (characterDiff > 0) activeSessionCharsRead += characterDiff;
     }
 
@@ -311,6 +314,7 @@
   let actionInProgress = false;
   let hadError = false;
   let pausedByAutoPause = false;
+  let pausedByIdle = false;
   let visibilityState: DocumentVisibilityState;
   let currentReadingGoalStart = '';
   let currentReadingGoalEnd = '';
@@ -337,6 +341,7 @@
   let lastExploredCharCountScroller = exploredCharCount;
   let statisticsToStore = new Set<string>();
   let lastTrackerTick = 0;
+  let manualTrack = startManualTrack(undefined, []);
 
   // Page dwell tracker — runs in parallel with the character tracker so
   // pure-image PDFs still produce a useful daily "pages visited" stat.
@@ -405,12 +410,11 @@
     activeSessionCharsRead = 0;
   }
 
-  async function commitActiveSession() {
+  async function commitActiveSession(endTs = Date.now()) {
     if (!activeSessionStartTs || activeSessionDurationSec < MIN_SESSION_SEC) {
       activeSessionStartTs = 0;
       return;
     }
-    const endTs = Date.now();
     const record = {
       title: bookTitle,
       startTs: activeSessionStartTs,
@@ -464,8 +468,22 @@
   );
 
   const updateTrackerIdleTime$ = isTrackerPaused$.pipe(
-    switchMap((isPaused) =>
-      isPaused || $trackerIdleTime$ <= 0
+    switchMap((isPaused) => {
+      if (isPaused) {
+        // Back from being away: turning a page goes on counting. Any other
+        // pause was asked for, or has its own way back.
+        return pausedByIdle
+          ? fromEvent(document, PAGE_CHANGE).pipe(
+              filter(() => !$isTrackerMenuOpen$),
+              tap(() => {
+                wasTrackerPaused = false;
+                isTrackerPaused$.next(false);
+              })
+            )
+          : NEVER;
+      }
+      pausedByIdle = false;
+      return $trackerIdleTime$ <= 0
         ? NEVER
         : merge(
             fromEvent(document, PAGE_CHANGE),
@@ -475,8 +493,8 @@
             startWith(true),
             throttleTime(1000),
             tap(() => (trackerIdleTime = Date.now() + $trackerIdleTime$ * 1000))
-          )
-    ),
+          );
+    }),
     reduceToEmptyString()
   );
 
@@ -760,6 +778,7 @@
       otherBooksStatistics = (await database.getStatisticsForTimeWindow('', '9')).filter(
         (entry) => entry.title !== bookTitle
       );
+      manualTrack = startManualTrack($enginePace$[`manual:${bookTitle}`], [...statistics.values()]);
       updateReadingPaces();
 
       dispatch('trackerAvailable');
@@ -830,16 +849,21 @@
     lastTrackerTick = nowTick;
 
     if (trackerIdleTimeReached) {
+      const idleSeconds = $adjustStatisticsAfterIdleTime$ ? $trackerIdleTime$ : 0;
+
+      // Before pausing: that commits the session, which must not keep the idle
+      // time the day's row gives back.
+      if (frozenPosition === -1) {
+        if (elapsed - idleSeconds) {
+          processStatistics(0, elapsed - idleSeconds, lastTrackerTick, false);
+        }
+        sampleManual(0, elapsed - $trackerIdleTime$);
+        commitActiveSession(nowTick - idleSeconds * 1000);
+      }
+
+      pausedByIdle = true;
       wasTrackerPaused = true;
       isTrackerPaused$.next(true);
-
-      if (frozenPosition === -1) {
-        if ($adjustStatisticsAfterIdleTime$) {
-          processStatistics(0, elapsed - $trackerIdleTime$, lastTrackerTick, true);
-        } else if (elapsed) {
-          processStatistics(0, elapsed, lastTrackerTick, true);
-        }
-      }
 
       return;
     }
@@ -876,7 +900,8 @@
       const playbackNow = playbackCharacters$.getValue();
       const playbackDiff = Math.max(0, playbackNow - lastPlaybackCharacters);
       lastPlaybackCharacters = playbackNow;
-      sampleEngine($playbackMode$, playbackDiff, elapsed);
+      if ($playbackMode$ === 'manual') sampleManual(finalCharacterDiff, elapsed);
+      else sampleEngine($playbackMode$, playbackDiff, elapsed);
 
       processStatistics(
         finalCharacterDiff,
@@ -970,6 +995,17 @@
     });
   }
 
+  function sampleManual(characters: number, seconds: number) {
+    const before = manualTrack.sample;
+    // Waking from sleep, as above.
+    manualTrack = trackManual(manualTrack, characters, seconds > 10 ? 0 : seconds);
+    if (manualTrack.sample && manualTrack.sample !== before) {
+      // ponytail: one small entry per book ever read here, never removed; drop
+      // them with the book if localStorage ever gets tight.
+      enginePace$.next({ ...$enginePace$, [`manual:${bookTitle}`]: manualTrack.sample });
+    }
+  }
+
   /** The arguments only tell Svelte when to call this again. */
   function updateReadingPaces(..._changed: unknown[]) {
     // Scanned pages and comics have next to no text to measure the rest by.
@@ -980,6 +1016,7 @@
     readingPaces = resolvePaces({
       bookRows: [...statistics.values()],
       otherRows: otherBooksStatistics,
+      manualSample: manualTrack.sample,
       ttsSample: $enginePace$[`tts:${language}`],
       typewriterSample: $enginePace$[`typewriter:${language}`],
       ttsRate: $readerRate$,

@@ -440,7 +440,8 @@ export const showCharacterCounter$ = writableBooleanLocalStorageSubject()(
 export const showPercentage$ = writableBooleanLocalStorageSubject()('showPercentage', true);
 export const showFinishEstimate$ = writableBooleanLocalStorageSubject()('showFinishEstimate', true);
 /** Measured speed of the voice and the typewriter, keyed `engine:language` —
- *  a letter and a hanzi both count as one character. */
+ *  a letter and a hanzi both count as one character. Turning pages depends on
+ *  the book, so that one is keyed `manual:title`. */
 export const enginePace$ = writableObjectLocalStorageSubject<Record<string, EngineSample>>()(
   'enginePace',
   {}
