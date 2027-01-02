@@ -3,12 +3,14 @@
 /// <reference lib="esnext" />
 /// <reference lib="webworker" />
 
-import { build, files, version } from '$service-worker';
+import { build, files, prerendered, version } from '$service-worker';
 
 const sw = self as unknown as ServiceWorkerGlobalScope;
 
 const CACHE = `app-${version}`;
-const APP_SHELL = [...build, ...files];
+// `prerendered` is the page itself. Without it, '/' was only cached on the next
+// online visit, so after an update the app didn't open offline until then.
+const APP_SHELL = [...build, ...files, ...prerendered];
 
 // Web Share Target stash. Android share sheet POSTs the file to
 // SHARE_TARGET_PATH; we hold the blob in PENDING_CACHE under
