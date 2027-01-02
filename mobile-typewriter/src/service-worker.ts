@@ -18,6 +18,8 @@ const APP_SHELL = [...build, ...files];
 const SHARE_TARGET_PATH = '/share-target';
 const PENDING_SHARE_URL = '/__pending_share__';
 const PENDING_CACHE = 'pending-share';
+/** The last synced statistics (stats.ts), shown when launched offline. */
+const SYNC_STATE_CACHE = 'sync-state';
 
 sw.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(APP_SHELL)));
@@ -28,11 +30,11 @@ sw.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
       const keys = await caches.keys();
-      // Keep CACHE (app shell) and PENDING_CACHE (a share in flight) — drop
-      // everything else (old versioned shells).
+      // Keep CACHE (app shell), PENDING_CACHE (a share in flight) and
+      // SYNC_STATE_CACHE — drop everything else (old versioned shells).
       await Promise.all(
         keys
-          .filter((k) => k !== CACHE && k !== PENDING_CACHE)
+          .filter((k) => k !== CACHE && k !== PENDING_CACHE && k !== SYNC_STATE_CACHE)
           .map((k) => caches.delete(k))
       );
       await sw.clients.claim();

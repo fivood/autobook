@@ -13,6 +13,10 @@ export interface LoadedText {
   kind: 'text';
   format: BookFormat;
   title: string;
+  /** What reading time is recorded under. The desktop app names a book by the
+   * metadata title, else by the full file name, extension included; synced
+   * statistics only line up if both use the same name. */
+  statsTitle: string;
   text: string;
   coverDataUrl?: string;
   /** EPUB only: image asset key → blob, and footnote id → body text. The
@@ -57,12 +61,15 @@ export async function loadFile(
   const name = file.name;
   const lower = name.toLowerCase();
   const stem = name.replace(/\.[^.]+$/, '');
+  // iOS hands out decomposed names (が as か + ゛); Windows has them composed.
+  const fileTitle = name.normalize('NFC');
 
   const isPdfByMime = /^application\/pdf/i.test(file.type);
   const isPdfByExt = lower.endsWith('.pdf');
   if (isPdfByExt || isPdfByMime || (await isPdfMagic(file))) {
     const pdf = await loadPdf(file, onPdfProgress);
     if (!pdf.title) pdf.title = stem;
+    pdf.statsTitle = (pdf.statsTitle || stem).normalize('NFC');
     return { kind: 'pdf', format: 'pdf', pdf };
   }
 
@@ -74,6 +81,7 @@ export async function loadFile(
       kind: 'text',
       format: 'epub',
       title: epub.title || stem,
+      statsTitle: epub.title || fileTitle,
       text: epub.text,
       coverDataUrl: epub.coverDataUrl,
       images: epub.images,
@@ -81,7 +89,19 @@ export async function loadFile(
     };
   }
   if (lower.endsWith('.md') || lower.endsWith('.markdown')) {
-    return { kind: 'text', format: 'md', title: stem, ...(await loadMd(file)) };
+    return {
+      kind: 'text',
+      format: 'md',
+      title: stem,
+      statsTitle: fileTitle,
+      ...(await loadMd(file))
+    };
   }
-  return { kind: 'text', format: 'txt', title: stem, text: await extractTxt(file) };
+  return {
+    kind: 'text',
+    format: 'txt',
+    title: stem,
+    statsTitle: fileTitle,
+    text: await extractTxt(file)
+  };
 }

@@ -37,6 +37,7 @@ interface FileEntry {
 }
 
 export interface LoadedEpub {
+  /** The book's own title; '' when its metadata has none. */
   title: string;
   text: string;
   /** Data-URL (base64) form of the cover image so it can survive a JSON
@@ -176,9 +177,8 @@ export async function loadEpub(file: File): Promise<LoadedEpub> {
       }
     }
 
-    const cleanedTitle = title || file.name.replace(/\.[^.]+$/, '');
     return {
-      title: cleanedTitle,
+      title,
       text: chunks.filter(Boolean).join('\n\n'),
       coverDataUrl,
       images,

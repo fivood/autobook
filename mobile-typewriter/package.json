@@ -10,7 +10,7 @@
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "postinstall": "node scripts/copy-pdfjs-assets.js",
     "lint": "eslint src",
-    "test": "esbuild scripts/check-md.ts --bundle --platform=node --format=esm --log-level=warning --tsconfig-raw={} --outfile=node_modules/.cache/check-md.mjs && node node_modules/.cache/check-md.mjs"
+    "test": "esbuild scripts/check-md.ts scripts/check-stats.ts --bundle --platform=node --format=esm --log-level=warning --tsconfig-raw={} --outdir=node_modules/.cache --out-extension:.js=.mjs && node node_modules/.cache/check-md.mjs && node node_modules/.cache/check-stats.mjs"
   },
   "devDependencies": {
     "@sveltejs/adapter-static": "3.0.10",

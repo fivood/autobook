@@ -4,14 +4,9 @@
   import type { ParsedPdf } from '$lib/load-pdf';
   import { parseText, type ParsedBook } from '$lib/parse-text';
   import { pdfPageShell } from '$lib/pdf-page-shell';
-  import {
-    addReadingSeconds,
-    getDeviceId,
-    getTodayTotal,
-    pullNow,
-    startSyncLoop
-  } from '$lib/stats';
-  import type { RemoteState } from '$lib/sync-client';
+  import { addReadingSeconds, getTodayTotal, remote$, startSyncLoop } from '$lib/stats';
+  import { formatDuration } from '$lib/format';
+  import StatsSheet from '$lib/stats-sheet.svelte';
   import SyncSettings from '$lib/sync-settings.svelte';
   import SegmentBlock from '$lib/segment-block.svelte';
   import { createTypewriter, type TypewriterEngine } from '$lib/typewriter';
@@ -50,6 +45,8 @@
   let pdfCurrentPage = 0;
   $: bookKind = pdfBook ? 'pdf' : book ? 'text' : 'none';
   let title = '';
+  /** What reading time is recorded under — see LoadedText.statsTitle. */
+  let statsTitle = '';
   let bookHash = '';
   let engine: TypewriterEngine | undefined;
   let revealed = 0;
@@ -73,7 +70,7 @@
   let busy = false;
   let error = '';
   let syncOpen = false;
-  let remoteCache: RemoteState | undefined;
+  let statsOpen = false;
   let tickTimer: ReturnType<typeof setInterval> | undefined;
   let todaySeconds = 0;
   // "吃饭看书" tweaks: keep screen on while playing, resume on foreground,
@@ -210,7 +207,6 @@
     readMode = savedMode === 'scroll' ? 'scroll' : 'typewriter';
     prefsLoaded = true;
     recents = listRecent();
-    getDeviceId();
     startSyncLoop();
     visible = document.visibilityState === 'visible';
     document.addEventListener('visibilitychange', onVisibilityChange);
@@ -222,12 +218,6 @@
     window.addEventListener('keydown', noteInteraction);
     window.addEventListener('scroll', noteInteraction, { passive: true, capture: true });
     noteInteraction();
-    try {
-      const pulled = await pullNow();
-      if (pulled) remoteCache = pulled;
-    } catch {
-      // offline / not configured — silent
-    }
   });
 
   onDestroy(() => {
@@ -287,8 +277,8 @@
             lastRevealedForTick = revealed;
           }
           if (seconds > 0) {
-            addReadingSeconds(title, seconds, charsDelta);
-            todaySeconds = getTodayTotal(title, remoteCache);
+            addReadingSeconds(statsTitle, seconds, charsDelta, playing);
+            todaySeconds = getTodayTotal(statsTitle, $remote$);
           }
         }, 1000);
       }
@@ -299,15 +289,7 @@
   }
 
   $: if (title) {
-    todaySeconds = getTodayTotal(title, remoteCache);
-  }
-
-  function formatDuration(seconds: number): string {
-    if (seconds < 60) return tImmediate('duration.seconds', { n: seconds });
-    const m = Math.floor(seconds / 60);
-    if (m < 60) return tImmediate('duration.minutes', { n: m });
-    const h = Math.floor(m / 60);
-    return tImmediate('duration.hours', { h, m: m % 60 });
+    todaySeconds = getTodayTotal(statsTitle, $remote$);
   }
 
   $: if (engine) engine.setSpeed(speed);
@@ -448,6 +430,7 @@
     closeAnyBook();
     pdfBook = parsed;
     title = parsed.title;
+    statsTitle = parsed.statsTitle;
     pdfPageUrls = parsed.pages.map((p) => URL.createObjectURL(p.imageBlob));
     total = parsed.pages.length;
     bookHash = await hashContent(`pdf:${title}:${total}:${parsed.totalChars}`);
@@ -504,6 +487,7 @@
       return;
     }
     title = name;
+    statsTitle = loaded.statsTitle;
     // The cache-miss resume path comes here without ingestFile().
     pendingFormat = loaded.format;
     book = parsed;
@@ -995,6 +979,10 @@
       </section>
     {/if}
 
+    <button class="stats-open" on:click={() => (statsOpen = true)}>
+      {$t('stats.title')}<span aria-hidden="true">›</span>
+    </button>
+
     <footer>
       <!-- Language sits on the landing page rather than inside the sync
            sheet: it used to need two taps through a dialog nobody opens
@@ -1270,8 +1258,12 @@
   </div>
 {/if}
 
+{#if statsOpen}
+  <StatsSheet on:close={() => (statsOpen = false)} on:sync={() => (syncOpen = true)} />
+{/if}
+
 {#if syncOpen}
-  <SyncSettings on:close={() => { syncOpen = false; pullNow().then((r) => { if (r) remoteCache = r; }).catch(() => {}); }} />
+  <SyncSettings on:close={() => (syncOpen = false)} />
 {/if}
 
 <style>
@@ -1489,6 +1481,17 @@
     font-size: 0.75rem;
     color: var(--fg-dim);
     margin-top: 0.6rem;
+  }
+  .stats-open {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    min-height: 44px;
+    margin-top: 2rem;
+    padding: 0 0.9rem;
+    border: 1px solid var(--fg-dim);
+    border-radius: 0.6rem;
   }
   footer {
     margin-top: 3rem;

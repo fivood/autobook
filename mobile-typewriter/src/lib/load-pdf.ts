@@ -27,6 +27,9 @@ export interface PdfPage {
 export interface ParsedPdf {
   kind: 'pdf';
   title: string;
+  /** See LoadedText.statsTitle. Not used as `title`: that one is part of the
+   * key the reading position is saved under. */
+  statsTitle: string;
   pages: PdfPage[];
   /** Resized thumbnail of page 1 as a `data:` URL. Used in the recent
    * list and saved alongside the position. */
@@ -219,9 +222,17 @@ export async function loadPdf(file: File, onProgress?: (loaded: number, total: n
 
     page.cleanup();
   }
+  let statsTitle = '';
+  try {
+    const { info } = await doc.getMetadata();
+    const metaTitle = (info as { Title?: unknown }).Title;
+    if (typeof metaTitle === 'string') statsTitle = metaTitle.replace(/\0/g, '').trim();
+  } catch {
+    // no readable metadata — the file name will do
+  }
   await doc.cleanup();
   await (doc as unknown as { destroy?: () => Promise<void> }).destroy?.();
 
   const title = file.name.replace(/\.pdf$/i, '');
-  return { kind: 'pdf', title, pages, coverDataUrl, totalChars };
+  return { kind: 'pdf', title, statsTitle: statsTitle || title, pages, coverDataUrl, totalChars };
 }
